@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isAccountActive() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    // Users collection: strict protection on role, accountStatus, and balance conservation
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'user'
+        && request.resource.data.accountStatus == 'active'
+        && request.resource.data.availableBalance == 0
+        && request.resource.data.reservedBalance == 0
+        && request.resource.data.totalDeposited == 0
+        && request.resource.data.totalWithdrawn == 0
+        && request.resource.data.activeInvestmentValue == 0
+        && request.resource.data.realizedPerformance == 0
+        && request.resource.data.unrealizedPerformance == 0;
+
+      allow update: if (
+        isAdmin() && !(request.auth.uid == userId && request.resource.data.accountStatus == 'suspended')
+      ) || (
+        isOwner(userId)
+        && isAccountActive()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'uid',
+          'email',
+          'role',
+          'accountStatus',
+          'verificationStatus',
+          'totalDeposited',
+          'totalWithdrawn',
+          'realizedPerformance',
+          'unrealizedPerformance',
+          'createdAt'
+        ])
+        && request.resource.data.availableBalance >= 0
+        && request.resource.data.reservedBalance >= 0
+        && request.resource.data.activeInvestmentValue >= 0
+        && request.resource.data.availableBalance <= resource.data.availableBalance
+        && request.resource.data.reservedBalance >= resource.data.reservedBalance
+        && request.resource.data.activeInvestmentValue >= resource.data.activeInvestmentValue
+        && (
+          request.resource.data.availableBalance
+          + request.resource.data.reservedBalance
+          + request.resource.data.activeInvestmentValue
+        ) == (
+          resource.data.availableBalance
+          + resource.data.reservedBalance
+          + resource.data.activeInvestmentValue
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    match /investmentProducts/{productId} {
+      allow read: if resource.data.status == 'active' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /investments/{investmentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && isAccountActive()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.principalAmount > 0
+        && request.resource.data.status == 'active'
+        && request.resource.data.realizedReturn == 0
+        && request.resource.data.unrealizedReturn == 0
+      );
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /deposits/{depositId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && isAccountActive()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.amount >= 10
+        && request.resource.data.status == 'pending'
+        && request.resource.data.reviewedBy == null
+      );
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /depositHashes/{hashId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && isAccountActive()
+        && request.resource.data.userId == request.auth.uid
+        && !exists(/databases/$(database)/documents/depositHashes/$(hashId));
+      allow update, delete: if false;
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isAccountActive()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.amount >= 20
+        && request.resource.data.status == 'pending'
+        && request.resource.data.reviewedBy == null;
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && isAccountActive()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.transactionType in [
+          'deposit_request',
+          'withdrawal_reserved',
+          'investment_allocation'
+        ]
+      );
+      allow update, delete: if false;
+    }
+
+    match /marketData/{symbol} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /cryptoSettings/{assetId} {
+      allow read: if isSignedIn() || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /platformConfig/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /supportTickets/{ticketId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if request.resource.data.status == 'open'
+        && request.resource.data.subject is string
+        && request.resource.data.message is string;
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+  }
+}

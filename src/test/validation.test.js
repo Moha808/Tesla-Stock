@@ -36,9 +36,9 @@ describe('Validation helpers', () => {
     expect(normalizeTxHash('  0xABC123  ')).toBe('0xabc123');
   });
 
-  it('validates BTC and ETH destination wallet addresses', () => {
-    expect(isValidCryptoAddress('0x71C7656EC7ab88b098defB751B7401B5f6d8976F', 'ETH')).toBe(true);
-    expect(isValidCryptoAddress('not-an-eth-address', 'ETH')).toBe(false);
+  it('validates BTC and USDT (TRC20) destination wallet addresses', () => {
+    expect(isValidCryptoAddress('TXTPtuVdXfS4CyQKmSjS6df2UAJ7zQ2jo7', 'USDT')).toBe(true);
+    expect(isValidCryptoAddress('not-a-trc20-address', 'USDT')).toBe(false);
     expect(isValidCryptoAddress('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', 'BTC')).toBe(true);
     expect(isValidCryptoAddress('invalid btc addr', 'BTC')).toBe(false);
   });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { platformService } from '../../services/platformService';
@@ -14,6 +14,16 @@ export default function ProfilePage() {
   });
   const [status, setStatus] = useState({ type: '', text: '' });
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setForm({
+        fullName: user.fullName || '',
+        phone: user.phone || '',
+        country: user.country || 'United States',
+      });
+    }
+  }, [user]);
 
   async function handleSave(e) {
     e.preventDefault();

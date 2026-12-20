@@ -100,9 +100,8 @@ const DEFAULT_PUBLIC_CONFIG = {
 };
 
 const BUILTIN_WITHDRAWAL_METHODS = {
-  btc_mainnet: { symbol: 'BTC', network: 'Bitcoin Mainnet' },
-  eth_erc20: { symbol: 'ETH', network: 'Ethereum ERC-20' },
-  usdt_erc20: { symbol: 'USDT', network: 'Ethereum ERC-20 / TRC-20' },
+  btc_mainnet: { symbol: 'BTC', network: 'BTC (Bitcoin Mainnet)' },
+  usdt_trc20: { symbol: 'USDT', network: 'TRON (TRC20)' },
 };
 
 export const platformService = {
@@ -241,6 +240,9 @@ export const platformService = {
       await sendPasswordResetEmail(auth, email.trim());
       return { sent: true };
     } catch (err) {
+      if (err?.code === 'auth/user-not-found') {
+        return { sent: true };
+      }
       if (err?.code === 'auth/invalid-email') {
         throw new Error('Please enter a valid email address.');
       }
@@ -250,14 +252,27 @@ export const platformService = {
       if (err?.code === 'auth/network-request-failed') {
         throw new Error('Network error while contacting authentication server.');
       }
-      throw err;
+      if (err?.code === 'auth/unauthorized-continue-uri' || err?.code === 'auth/invalid-continue-uri') {
+        throw new Error('Domain is not authorized in Firebase Authentication settings.');
+      }
+      throw new Error(err?.message || 'Unable to send password reset email.');
     }
   },
 
   async verifyResetCode(oobCode) {
     assertFirebaseReady();
     if (!oobCode) throw new Error('Missing password reset code.');
-    return verifyPasswordResetCode(auth, oobCode);
+    try {
+      return await verifyPasswordResetCode(auth, oobCode);
+    } catch (err) {
+      if (err?.code === 'auth/expired-action-code') {
+        throw new Error('This password reset link has expired. Please request a new one.');
+      }
+      if (err?.code === 'auth/invalid-action-code') {
+        throw new Error('This password reset link is invalid or has already been used.');
+      }
+      throw new Error(err?.message || 'Unable to validate password reset link.');
+    }
   },
 
   async confirmPasswordResetCode(oobCode, newPassword) {
@@ -271,7 +286,13 @@ export const platformService = {
       if (err?.code === 'auth/weak-password') {
         throw new Error('Firebase Authentication requires passwords to be at least 6 characters long.');
       }
-      throw err;
+      if (err?.code === 'auth/expired-action-code') {
+        throw new Error('This password reset link has expired. Please request a new one.');
+      }
+      if (err?.code === 'auth/invalid-action-code') {
+        throw new Error('This password reset link is invalid or has already been used.');
+      }
+      throw new Error(err?.message || 'Unable to update password.');
     }
   },
 
@@ -359,7 +380,10 @@ export const platformService = {
     return onSnapshot(
       q,
       (snap) => {
-        callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        const items = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((a) => String(a.symbol || '').toUpperCase() !== 'ETH');
+        callback(items);
       },
       () => callback([])
     );
@@ -712,11 +736,10 @@ export const platformService = {
     const now = new Date().toISOString();
 
     await runTransaction(db, async (tx) => {
-      const existingWd = await tx.get(wdRef);
-      if (existingWd.exists()) {
-        throw new Error('Duplicate withdrawal submission blocked.');
-      }
       const uSnap = await tx.get(userRef);
+      if (!uSnap.exists()) {
+        throw new Error('User profile not found.');
+      }
       const uData = uSnap.data();
       if ((uData.availableBalance || 0) < numericAmount) {
         throw new Error('Insufficient available balance for this withdrawal.');
@@ -992,6 +1015,7 @@ export const platformService = {
       }
 
       const userRef = doc(db, 'users', wd.userId);
+      const userSnap = decision === 'rejected' ? await tx.get(userRef) : null;
       tx.update(wdRef, {
         status: decision,
         reviewedBy: adminId,
@@ -1000,9 +1024,13 @@ export const platformService = {
       });
 
       if (decision === 'rejected') {
+        if (!userSnap?.exists()) throw new Error('Investor profile not found.');
+        const uData = userSnap.data();
+        const nextReserved = Number((Math.max(0, (Number(uData.reservedBalance) || 0) - wd.amount)).toFixed(2));
+        const nextAvailable = Number(((Number(uData.availableBalance) || 0) + wd.amount).toFixed(2));
         tx.update(userRef, {
-          reservedBalance: increment(-wd.amount),
-          availableBalance: increment(wd.amount),
+          reservedBalance: nextReserved,
+          availableBalance: nextAvailable,
         });
         const ledgerRef = doc(collection(db, 'transactions'));
         tx.set(ledgerRef, {
@@ -1055,6 +1083,12 @@ export const platformService = {
         throw new Error('Withdrawal must be approved before execution.');
       }
 
+      const userRef = doc(db, 'users', wd.userId);
+      const userSnap = status === 'completed' ? await tx.get(userRef) : null;
+      if (status === 'completed' && !userSnap?.exists()) {
+        throw new Error('Investor profile not found.');
+      }
+
       userEmail = wd.userEmail;
       wdAmount = wd.amount;
 
@@ -1067,10 +1101,12 @@ export const platformService = {
       });
 
       if (status === 'completed') {
-        const userRef = doc(db, 'users', wd.userId);
+        const uData = userSnap.data();
+        const nextReserved = Number((Math.max(0, (Number(uData.reservedBalance) || 0) - wd.amount)).toFixed(2));
+        const nextWithdrawn = Number(((Number(uData.totalWithdrawn) || 0) + wd.amount).toFixed(2));
         tx.update(userRef, {
-          reservedBalance: increment(-wd.amount),
-          totalWithdrawn: increment(wd.amount),
+          reservedBalance: nextReserved,
+          totalWithdrawn: nextWithdrawn,
         });
         const ledgerRef = doc(collection(db, 'transactions'));
         tx.set(ledgerRef, {
@@ -1191,6 +1227,9 @@ export const platformService = {
       if (!snap.exists()) throw new Error('Investment record not found.');
       const inv = snap.data();
       const userRef = doc(db, 'users', inv.userId);
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) throw new Error('Investor profile not found.');
+      const uData = userSnap.data();
       const delta = Number(performanceDelta) || 0;
 
       let updatedUnrealized = inv.unrealizedReturn || 0;
@@ -1204,7 +1243,9 @@ export const platformService = {
           deltaAmount: delta,
           note: String(note || 'Admin-verified mark-to-market adjustment').slice(0, 300),
         });
-        tx.update(userRef, { unrealizedPerformance: increment(delta) });
+        tx.update(userRef, {
+          unrealizedPerformance: Number(((Number(uData.unrealizedPerformance) || 0) + delta).toFixed(2)),
+        });
       }
 
       if (['active', 'matured', 'closed', 'cancelled'].includes(status) && status !== inv.status) {
@@ -1218,10 +1259,14 @@ export const platformService = {
           updates.realizedReturn = finalPnl;
           updates.unrealizedReturn = 0;
           tx.update(userRef, {
-            activeInvestmentValue: increment(-inv.principalAmount),
-            availableBalance: increment(payout),
-            realizedPerformance: increment(finalPnl),
-            unrealizedPerformance: increment(-(inv.unrealizedReturn || 0)),
+            activeInvestmentValue: Number(
+              (Math.max(0, (Number(uData.activeInvestmentValue) || 0) - inv.principalAmount)).toFixed(2)
+            ),
+            availableBalance: Number(((Number(uData.availableBalance) || 0) + payout).toFixed(2)),
+            realizedPerformance: Number(((Number(uData.realizedPerformance) || 0) + finalPnl).toFixed(2)),
+            unrealizedPerformance: Number(
+              ((Number(uData.unrealizedPerformance) || 0) - (Number(inv.unrealizedReturn) || 0)).toFixed(2)
+            ),
           });
           const ledgerRef = doc(collection(db, 'transactions'));
           tx.set(ledgerRef, {
@@ -1271,6 +1316,7 @@ export const platformService = {
       name: String(payload.name || payload.symbol).trim(),
       network: String(payload.network || ''),
       walletAddress: String(payload.walletAddress).trim(),
+      qrCodeUrl: String(payload.qrCodeUrl || '').trim(),
       instructions: String(payload.instructions || ''),
       enabled: Boolean(payload.enabled),
       updatedAt: now,
@@ -1335,11 +1381,11 @@ export const platformService = {
 
     if (products) {
       for (const item of STARTER_INVESTMENT_PRODUCTS) {
-        await setDoc(
-          doc(db, 'investmentProducts', item.productId),
-          { ...item, createdAt: now, updatedAt: now },
-          { merge: true }
-        );
+        const refDoc = doc(db, 'investmentProducts', item.productId);
+        const existing = await getDoc(refDoc);
+        if (!existing.exists()) {
+          await setDoc(refDoc, { ...item, createdAt: now, updatedAt: now });
+        }
       }
     }
 
@@ -1476,7 +1522,12 @@ export const platformService = {
         throw new Error('Confirm additional verification for withdrawals >= $10,000.');
       }
 
-      userEmail = wd.userEmail || '';
+      const userRef = doc(db, 'users', wd.userId);
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) throw new Error('Investor profile not found.');
+      const uData = userSnap.data();
+
+      userEmail = wd.userEmail || uData.email || '';
       wdAmount = wd.amount;
 
       tx.update(wdRef, {
@@ -1489,10 +1540,11 @@ export const platformService = {
         completedAt: now,
       });
 
-      const userRef = doc(db, 'users', wd.userId);
+      const nextReserved = Number((Math.max(0, (Number(uData.reservedBalance) || 0) - wd.amount)).toFixed(2));
+      const nextWithdrawn = Number(((Number(uData.totalWithdrawn) || 0) + wd.amount).toFixed(2));
       tx.update(userRef, {
-        reservedBalance: increment(-wd.amount),
-        totalWithdrawn: increment(wd.amount),
+        reservedBalance: nextReserved,
+        totalWithdrawn: nextWithdrawn,
       });
 
       const ledgerRef = doc(collection(db, 'transactions'));

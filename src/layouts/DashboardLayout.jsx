@@ -110,10 +110,10 @@ export default function DashboardLayout({ navItems, portalTitle = 'Investor Port
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F5F5F5] dark:bg-[#0a0a0a] overflow-x-hidden">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0">
-        <div className="sticky top-0 h-screen">{SidebarContent}</div>
+    <div className="h-dvh overflow-hidden flex bg-[#F5F5F5] dark:bg-[#0a0a0a]">
+      {/* Desktop Sidebar (fixed height, never scrolls with main dashboard) */}
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full">
+        {SidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
@@ -128,8 +128,8 @@ export default function DashboardLayout({ navItems, portalTitle = 'Investor Port
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      {/* Scrollable Main Dashboard Column */}
+      <div className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden flex flex-col">
         <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#141414]/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button

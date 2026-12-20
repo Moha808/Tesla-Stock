@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, AlertCircle } from 'lucide-react';
 import { platformService } from '../../services/platformService';
+import { STARTER_INVESTMENT_PRODUCTS } from '../../config/catalogDefaults';
 import { fetchTeslaMarketData } from '../../services/marketService';
 import { computeLiveInvestmentValuation } from '../../services/investmentValuation';
 import { formatCurrency, formatShortDate } from '../../services/validation';
@@ -29,6 +30,7 @@ export default function AdminInvestments() {
   const [perfDelta, setPerfDelta] = useState('0');
   const [perfNote, setPerfNote] = useState('');
   const [invStatus, setInvStatus] = useState('active');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -44,28 +46,37 @@ export default function AdminInvestments() {
   async function saveProduct(e) {
     e.preventDefault();
     setBusy(true);
+    setError('');
     try {
       await platformService.adminSaveProduct({
         productId: productModal.productId,
         payload: productModal.form,
       });
       setProductModal({ open: false, productId: null, form: EMPTY_PRODUCT });
+    } catch (err) {
+      setError(err.message || 'Failed to save investment product.');
     } finally {
       setBusy(false);
     }
   }
 
   async function toggleProductStatus(p) {
-    await platformService.adminSaveProduct({
-      productId: p.productId,
-      payload: { ...p, status: p.status === 'active' ? 'inactive' : 'active' },
-    });
+    setError('');
+    try {
+      await platformService.adminSaveProduct({
+        productId: p.productId,
+        payload: { ...p, status: p.status === 'active' ? 'inactive' : 'active' },
+      });
+    } catch (err) {
+      setError(err.message || 'Failed to update product status.');
+    }
   }
 
   async function updateUserInvestment(e) {
     e.preventDefault();
     if (!invModal) return;
     setBusy(true);
+    setError('');
     try {
       const liveVal = computeLiveInvestmentValuation(invModal, marketData);
       const isSettling =
@@ -78,6 +89,8 @@ export default function AdminInvestments() {
         settlePnl: isSettling ? Number((liveVal.totalPnl + (Number(perfDelta) || 0)).toFixed(2)) : null,
       });
       setInvModal(null);
+    } catch (err) {
+      setError(err.message || 'Failed to update investment.');
     } finally {
       setBusy(false);
     }
@@ -93,7 +106,9 @@ export default function AdminInvestments() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {(data.investmentProducts || []).length === 0 && (
+          {STARTER_INVESTMENT_PRODUCTS.some(
+            (starter) => !(data.investmentProducts || []).some((p) => p.productId === starter.productId)
+          ) && (
             <button
               type="button"
               disabled={busy}
@@ -107,7 +122,9 @@ export default function AdminInvestments() {
               }}
               className="px-4 py-2.5 rounded-xl bg-[#E82127] text-white text-xs font-semibold hover:bg-[#c81b20] cursor-pointer"
             >
-              Publish Starter Products
+              {(data.investmentProducts || []).length === 0
+                ? 'Publish Starter Products'
+                : 'Sync New Starter Plans'}
             </button>
           )}
           <button
@@ -119,6 +136,13 @@ export default function AdminInvestments() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Products */}
       <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden">
@@ -168,6 +192,13 @@ export default function AdminInvestments() {
                   </td>
                 </tr>
               ))}
+              {(data.investmentProducts || []).length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-xs text-neutral-500">
+                    No products published yet. Click Publish Starter Products or Create Product above.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -218,6 +249,13 @@ export default function AdminInvestments() {
                   </td>
                 </tr>
               ))}
+              {(data.investments || []).length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-8 text-center text-xs text-neutral-500">
+                    No investor allocations recorded yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

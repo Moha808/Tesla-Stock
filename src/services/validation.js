@@ -38,8 +38,8 @@ export function isValidCryptoAddress(address, asset = '') {
     return false;
   }
   const upperAsset = asset.toUpperCase();
-  if (upperAsset === 'ETH' || upperAsset === 'USDT-ERC20') {
-    return /^0x[a-fA-F0-9]{40}$/.test(clean);
+  if (upperAsset === 'USDT' || upperAsset === 'USDT-TRC20' || upperAsset === 'TRC20') {
+    return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(clean);
   }
   if (upperAsset === 'BTC') {
     return /^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/.test(clean);

@@ -13,6 +13,7 @@ export default function AdminUsers() {
   const [creditAsset, setCreditAsset] = useState('USDT');
   const [creditNote, setCreditNote] = useState('');
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [pageSuccess, setPageSuccess] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -64,6 +65,7 @@ export default function AdminUsers() {
     if (!selected) return;
     setBusy(true);
     setFeedback({ type: '', text: '' });
+    setPageSuccess('');
     try {
       const targetUid = selected.uid || selected.id;
       const res = await platformService.adminCreditUserDeposit({
@@ -72,10 +74,12 @@ export default function AdminUsers() {
         asset: creditAsset,
         note: creditNote || 'WhatsApp crypto deposit verified by admin',
       });
+      const msg = `Deposit Successful: Credited ${formatCurrency(res.amount)} to ${selected.email}. Available balance updated immediately.`;
       setFeedback({
         type: 'success',
-        text: `Credited ${formatCurrency(res.amount)} to ${selected.email}. Balance updated in real time.`,
+        text: msg,
       });
+      setPageSuccess(msg);
       setCreditAmount('');
       setCreditNote('');
     } catch (err) {
@@ -93,6 +97,13 @@ export default function AdminUsers() {
           Credit verified WhatsApp crypto deposits directly to a user&apos;s balance and manage accounts.
         </p>
       </div>
+
+      {pageSuccess && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{pageSuccess}</span>
+        </div>
+      )}
 
       <div className="relative max-w-md">
         <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -147,6 +158,13 @@ export default function AdminUsers() {
                   </td>
                 </tr>
               ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-6 py-10 text-center text-xs text-neutral-500">
+                    No matching users found.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -231,7 +249,6 @@ export default function AdminUsers() {
                   >
                     <option value="USDT">USDT</option>
                     <option value="BTC">BTC</option>
-                    <option value="ETH">ETH</option>
                     <option value="OTHER">Other Crypto</option>
                   </select>
                 </div>

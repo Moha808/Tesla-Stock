@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Copy,
-  Check,
   MessageCircle,
   AlertCircle,
   CheckCircle2,
@@ -11,6 +9,7 @@ import { platformService } from '../../services/platformService';
 import { formatCurrency, formatDateTime, validateProofFile } from '../../services/validation';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/common/StatusBadge';
+import CryptoQrCard from '../../components/common/CryptoQrCard';
 
 function formatWhatsappHref(rawNumber, user) {
   const digits = String(rawNumber || '').replace(/[^0-9]/g, '');
@@ -33,15 +32,19 @@ export default function DepositPage() {
   const [transactionHash, setTransactionHash] = useState('');
   const [notes, setNotes] = useState('');
   const [proofFile, setProofFile] = useState(null);
-  const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState({ type: '', text: '' });
 
   useEffect(() => {
     const unsubConfig = platformService.subscribePublicConfig(setConfig);
     const unsubAssets = platformService.subscribeCryptoAssets((assetList) => {
-      setAssets(assetList);
-      setSelectedAssetId((prev) => prev || (assetList[0]?.assetId ?? ''));
+      const supported = (assetList || []).filter(
+        (a) => String(a.symbol || '').toUpperCase() !== 'ETH'
+      );
+      setAssets(supported);
+      setSelectedAssetId((prev) =>
+        supported.some((a) => a.assetId === prev) ? prev : (supported[0]?.assetId ?? '')
+      );
     });
     const unsubDash = platformService.subscribeUserDashboard((dash) => {
       setDeposits(dash.deposits || []);
@@ -55,13 +58,6 @@ export default function DepositPage() {
 
   const selectedAsset = assets.find((a) => a.assetId === selectedAssetId);
   const whatsappUrl = formatWhatsappHref(config?.whatsappNumber, user);
-
-  function copyAddress() {
-    if (!selectedAsset?.walletAddress) return;
-    navigator.clipboard?.writeText(selectedAsset.walletAddress);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
 
   function handleFileChange(e) {
     const file = e.target.files?.[0] || null;
@@ -120,6 +116,27 @@ export default function DepositPage() {
         </p>
       </div>
 
+      {deposits.find((d) => d.status === 'approved') && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2.5">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+          <div>
+            <p className="font-bold text-sm">
+              Deposit Successful —{' '}
+              {formatCurrency(deposits.find((d) => d.status === 'approved').amount)} Credited
+            </p>
+            <p className="mt-0.5">
+              Latest verified deposit ({deposits.find((d) => d.status === 'approved').asset}) was
+              credited on{' '}
+              {formatDateTime(
+                deposits.find((d) => d.status === 'approved').reviewedAt ||
+                  deposits.find((d) => d.status === 'approved').createdAt
+              )}
+              .
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Primary WhatsApp Deposit Card */}
       <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8 shadow-xs grid lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-7 space-y-3">
@@ -170,6 +187,29 @@ export default function DepositPage() {
           </ol>
         </div>
       </div>
+
+      {/* Direct BTC & USDT QR Code Deposit Section */}
+      {assets.length > 0 && (
+        <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8 shadow-xs space-y-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#E82127]">
+              Supported Deposit Wallets
+            </p>
+            <h2 className="text-xl font-bold text-[#111111] mt-1">
+              Scan QR Code to Deposit (BTC / USDT)
+            </h2>
+            <p className="text-sm text-neutral-600 mt-1">
+              Scan the scannable QR code or copy the wallet address below, then submit your
+              transaction hash for verification or confirm with the administrator on WhatsApp.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-6">
+            {assets.map((asset) => (
+              <CryptoQrCard key={asset.assetId} asset={asset} />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Optional On-Site Hash Submission (shown when admin configures on-site crypto wallets) */}
       {assets.length > 0 && (
@@ -234,24 +274,8 @@ export default function DepositPage() {
             </div>
 
             {selectedAsset && (
-              <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#111111]">
-                    Destination Address ({selectedAsset.network})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyAddress}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#E82127] cursor-pointer"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copied ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <p className="font-mono text-xs bg-white p-2.5 rounded-lg border border-neutral-200 break-all text-[#111111]">
-                  {selectedAsset.walletAddress}
-                </p>
-                <p className="text-xs text-neutral-600 leading-relaxed">{selectedAsset.instructions}</p>
+              <div className="pt-1">
+                <CryptoQrCard asset={selectedAsset} compact />
               </div>
             )}
 
@@ -264,7 +288,7 @@ export default function DepositPage() {
                 required
                 value={transactionHash}
                 onChange={(e) => setTransactionHash(e.target.value)}
-                placeholder="0x... (16–128 hex characters)"
+                placeholder="Paste BTC or USDT (TRON TRC20) TxID / hash"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 font-mono text-xs"
               />
             </div>

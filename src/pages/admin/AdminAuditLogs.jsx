@@ -122,6 +122,13 @@ export default function AdminAuditLogs() {
                     </td>
                   </tr>
                 ))}
+                {(data.auditLogs || []).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-neutral-500">
+                      No administrator audit logs recorded yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -151,6 +158,13 @@ export default function AdminAuditLogs() {
                     </td>
                   </tr>
                 ))}
+                {(data.transactions || []).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-neutral-500">
+                      No transactions recorded yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -180,6 +194,13 @@ export default function AdminAuditLogs() {
                     </td>
                   </tr>
                 ))}
+                {(data.deposits || []).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-neutral-500">
+                      No deposits recorded yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -209,6 +230,13 @@ export default function AdminAuditLogs() {
                     </td>
                   </tr>
                 ))}
+                {(data.withdrawals || []).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-neutral-500">
+                      No withdrawals recorded yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -239,6 +267,11 @@ export default function AdminAuditLogs() {
                 </div>
               </div>
             ))}
+            {(data.supportTickets || []).length === 0 && (
+              <div className="p-8 text-center text-xs text-neutral-500">
+                No support tickets submitted yet.
+              </div>
+            )}
           </div>
         )}
       </div>

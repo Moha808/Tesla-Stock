@@ -8,6 +8,8 @@ import {
   ArrowUpRight,
   TrendingUp,
   Info,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -24,7 +26,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { platformService } from '../../services/platformService';
-import { fetchTeslaMarketData } from '../../services/marketService';
+import { fetchTeslaMarketData, subscribeTeslaLiveTrades } from '../../services/marketService';
 import { computeLiveInvestmentValuation } from '../../services/investmentValuation';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDateTime, formatShortDate } from '../../services/validation';
@@ -46,6 +48,7 @@ export default function DashboardOverview() {
   const [data, setData] = useState(null);
   const [marketData, setMarketData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [dismissedDepositId, setDismissedDepositId] = useState('');
 
   useEffect(() => {
     const unsub = platformService.subscribeUserDashboard((d) => {
@@ -67,9 +70,13 @@ export default function DashboardOverview() {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') loadMarket();
     }, 10000);
+    const unsubTrades = subscribeTeslaLiveTrades(({ price, timestamp }) => {
+      setMarketData((prev) => (prev ? { ...prev, price, timestamp } : prev));
+    });
 
     return () => {
       unsub();
+      unsubTrades();
       clearInterval(timer);
     };
   }, []);
@@ -150,11 +157,33 @@ export default function DashboardOverview() {
     return { portfolioHistory, allocation, depositChart, withdrawalChart };
   }, [data, marketData]);
 
+  const latestApprovedDeposit = useMemo(
+    () => (data?.deposits || []).find((d) => d.status === 'approved') || null,
+    [data?.deposits]
+  );
+
   if (loading) {
     return <div className="py-16 text-center text-sm text-neutral-500">Loading dashboard ledger...</div>;
   }
 
   const p = data?.profile && Object.keys(data.profile).length > 0 ? data.profile : user || {};
+  const depositStorageKey = latestApprovedDeposit
+    ? `voltedge_dismissed_deposit_${user?.uid || p.uid || 'user'}_${latestApprovedDeposit.depositId}`
+    : '';
+  const showDepositSuccess =
+    Boolean(latestApprovedDeposit) &&
+    dismissedDepositId !== latestApprovedDeposit.depositId &&
+    (typeof localStorage === 'undefined' || !localStorage.getItem(depositStorageKey));
+
+  function dismissDepositBanner() {
+    if (!latestApprovedDeposit) return;
+    setDismissedDepositId(latestApprovedDeposit.depositId);
+    try {
+      localStorage.setItem(depositStorageKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }
   const activePortfolioValue =
     liveStats.activeCount > 0 ? liveStats.liveActiveValue : p.activeInvestmentValue || 0;
   const totalAccountBalance =
@@ -202,6 +231,34 @@ export default function DashboardOverview() {
         </div>
       )}
 
+      {showDepositSuccess && latestApprovedDeposit && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <div>
+              <p className="font-bold text-sm">
+                Deposit Successful — {formatCurrency(latestApprovedDeposit.amount)} Credited
+              </p>
+              <p className="mt-0.5">
+                Your {latestApprovedDeposit.asset || 'crypto'} deposit has been verified and added
+                to your available balance ({formatDateTime(latestApprovedDeposit.reviewedAt || latestApprovedDeposit.createdAt)}).
+                {latestApprovedDeposit.verificationNotes
+                  ? ` Note: ${latestApprovedDeposit.verificationNotes}`
+                  : ''}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissDepositBanner}
+            aria-label="Dismiss deposit notification"
+            className="p-1 rounded-lg hover:bg-emerald-100/60 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* 6 Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <StatCard
@@ -244,9 +301,15 @@ export default function DashboardOverview() {
         <StatCard
           title="Live Plan Performance"
           value={`${combinedPerformance >= 0 ? '+' : ''}${formatCurrency(combinedPerformance)}`}
-          subtitle={`Realized: ${formatCurrency(p.realizedPerformance || 0)} | Live Plan P&L: ${
-            liveStats.liveUnrealizedPnl >= 0 ? '+' : ''
-          }${formatCurrency(liveStats.liveUnrealizedPnl)}`}
+          subtitle={
+            liveStats.activeCount === 0
+              ? 'Allocate available funds to an Investment Plan to track live TSLA P&L'
+              : marketData?.price
+                ? `Realized: ${formatCurrency(p.realizedPerformance || 0)} | Live P&L: ${
+                    liveStats.liveUnrealizedPnl >= 0 ? '+' : ''
+                  }${formatCurrency(liveStats.liveUnrealizedPnl)} • TSLA ${marketData.marketStatus || 'Feed'}`
+                : 'Awaiting live TSLA market feed'
+          }
           icon={TrendingUp}
         />
       </div>

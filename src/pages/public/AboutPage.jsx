@@ -1,4 +1,4 @@
-import { ShieldAlert, Compass, Scale, Cpu } from 'lucide-react';
+import { ShieldAlert, Compass, Scale, Cpu, Building2 } from 'lucide-react';
 import { BRAND } from '../../config/constants';
 
 export default function AboutPage() {
@@ -10,13 +10,29 @@ export default function AboutPage() {
           Transparent Architecture for Tesla-Linked Portfolio Management
         </h1>
         <p className="text-base text-neutral-600 leading-relaxed">
-          {BRAND.name} is an independent financial technology platform engineered to demonstrate and
-          manage structured EV and Tesla-benchmark-linked investment allocations with strict internal
-          controls, transparent disclosures, and auditable settlement workflows.
+          We have been working towards implementing innovative solutions to address financial
+          instability around the world. Our primary focus is financial empowerment through
+          investments in Tesla, SpaceX, cryptocurrency, and the global manufacturing of electric
+          vehicles.
+        </p>
+        <p className="text-base text-neutral-600 leading-relaxed">
+          In addition to this, we operate as a real estate management and investment company,
+          specialising in real estate opportunities and property management.
+        </p>
+        <p className="text-base text-neutral-600 leading-relaxed">
+          Our operations extend beyond engineering and the global manufacturing of electric vehicles,
+          battery products, and solar energy solutions. We have also developed a digital investment
+          platform designed to create income opportunities through renewable energy resources,
+          cryptocurrency investments, and the purchase of company stocks.
+        </p>
+        <p className="text-base text-neutral-600 leading-relaxed">
+          Through these various investment opportunities, our goal is to promote financial
+          stability, encourage economic growth, and provide individuals with access to alternative
+          investment opportunities across different sectors.
         </p>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid md:grid-cols-3 gap-6">
         <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
           <Compass className="w-6 h-6 text-[#E82127]" />
           <h2 className="text-xl font-bold text-[#111111]">Mission &amp; Vision</h2>
@@ -32,6 +48,14 @@ export default function AboutPage() {
             Investment sleeves are configured by administrators with explicit minimum/maximum bounds,
             duration terms, and transparent return methodologies—either benchmark-indexed performance
             or separately documented contractual terms.
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
+          <Building2 className="w-6 h-6 text-[#E82127]" />
+          <h2 className="text-xl font-bold text-[#111111]">Multi-Sector Diversification</h2>
+          <p className="text-sm text-neutral-600 leading-relaxed">
+            Coverage spans EV &amp; clean-energy benchmarks, digital asset funding rails, renewable
+            energy infrastructure, and curated real estate management initiatives.
           </p>
         </div>
       </div>

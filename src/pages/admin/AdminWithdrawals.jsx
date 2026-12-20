@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { platformService } from '../../services/platformService';
 import { formatCurrency, formatDateTime } from '../../services/validation';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -13,6 +13,7 @@ export default function AdminWithdrawals() {
   const [executionEvidence, setExecutionEvidence] = useState('');
   const [adminConfirmedSensitive, setAdminConfirmedSensitive] = useState(false);
   const [error, setError] = useState('');
+  const [pageSuccess, setPageSuccess] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -33,6 +34,7 @@ export default function AdminWithdrawals() {
     if (!selected) return;
     setBusy(true);
     setError('');
+    setPageSuccess('');
     try {
       await platformService.adminReviewWithdrawal({
         withdrawalId: selected.withdrawalId,
@@ -40,6 +42,13 @@ export default function AdminWithdrawals() {
         rejectionReason,
         adminConfirmedSensitive,
       });
+      setPageSuccess(
+        decision === 'approved'
+          ? `Withdrawal ${selected.withdrawalId} approved (${formatCurrency(selected.amount)}).`
+          : decision === 'rejected'
+            ? `Withdrawal ${selected.withdrawalId} rejected and reserved funds refunded.`
+            : `Withdrawal ${selected.withdrawalId} updated.`
+      );
       setSelected(null);
     } catch (err) {
       setError(err.message || 'Withdrawal review failed.');
@@ -52,6 +61,7 @@ export default function AdminWithdrawals() {
     if (!selected) return;
     setBusy(true);
     setError('');
+    setPageSuccess('');
     try {
       await platformService.adminCompleteWithdrawal({
         withdrawalId: selected.withdrawalId,
@@ -59,6 +69,11 @@ export default function AdminWithdrawals() {
         processingReference,
         executionEvidence,
       });
+      setPageSuccess(
+        status === 'completed'
+          ? `Withdrawal ${selected.withdrawalId} marked Completed (${formatCurrency(selected.amount)}).`
+          : `Withdrawal ${selected.withdrawalId} marked Processing.`
+      );
       setSelected(null);
     } catch (err) {
       setError(err.message || 'Execution update failed.');
@@ -71,6 +86,7 @@ export default function AdminWithdrawals() {
     if (!selected) return;
     setBusy(true);
     setError('');
+    setPageSuccess('');
     try {
       await platformService.adminApproveAndCompleteWithdrawal({
         withdrawalId: selected.withdrawalId,
@@ -78,6 +94,9 @@ export default function AdminWithdrawals() {
         executionEvidence,
         adminConfirmedSensitive,
       });
+      setPageSuccess(
+        `Withdrawal ${selected.withdrawalId} approved & marked paid (${formatCurrency(selected.amount)}).`
+      );
       setSelected(null);
     } catch (err) {
       setError(err.message || 'External payout completion failed.');
@@ -95,6 +114,13 @@ export default function AdminWithdrawals() {
           reference and execution evidence.
         </p>
       </div>
+
+      {pageSuccess && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{pageSuccess}</span>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden">
         <div className="overflow-x-auto">
@@ -139,6 +165,14 @@ export default function AdminWithdrawals() {
                   </td>
                 </tr>
               ))}
+              {(data.withdrawals || []).length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-10 text-center text-xs text-neutral-500">
+                    No withdrawal requests submitted yet. When investors request a payout, it will
+                    appear here for review and settlement.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Clock, ShieldCheck } from 'lucide-react';
 import { platformService } from '../../services/platformService';
+import { STARTER_INVESTMENT_PRODUCTS } from '../../config/catalogDefaults';
 import { getPlanParticipationRate } from '../../services/investmentValuation';
 import { formatCurrency } from '../../services/validation';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -9,14 +10,22 @@ import Modal from '../../components/common/Modal';
 import { useAuth } from '../../context/AuthContext';
 
 export default function PlansPage() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(STARTER_INVESTMENT_PRODUCTS);
+  const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(null);
   const { isAuthenticated } = useAuth();
 
   useEffect(() => {
     const unsub = platformService.subscribeInvestmentProducts((list) => {
-      setProducts(list);
+      if (Array.isArray(list) && list.length > 0) {
+        const existingIds = new Set(list.map((p) => p.productId));
+        const unseededExtras = STARTER_INVESTMENT_PRODUCTS.filter(
+          (p) => !existingIds.has(p.productId)
+        );
+        setProducts([...list, ...unseededExtras]);
+      } else {
+        setProducts(STARTER_INVESTMENT_PRODUCTS);
+      }
       setLoading(false);
     });
     return () => unsub();
@@ -116,7 +125,7 @@ export default function PlansPage() {
               <StatusBadge status={selected.status} />
             </div>
             <p className="text-neutral-700 leading-relaxed">{selected.description}</p>
-            <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
               <div>
                 <span className="text-neutral-500 block">Minimum</span>
                 <span className="font-bold text-[#111111]">{formatCurrency(selected.minimumAmount)}</span>

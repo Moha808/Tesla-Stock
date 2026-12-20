@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
 import { platformService } from '../../services/platformService';
-import { fetchTeslaMarketData } from '../../services/marketService';
+import { fetchTeslaMarketData, subscribeTeslaLiveTrades } from '../../services/marketService';
 import { computeLiveInvestmentValuation } from '../../services/investmentValuation';
 import { formatCurrency, formatShortDate } from '../../services/validation';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -33,9 +33,13 @@ export default function MyInvestments() {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') loadMarket();
     }, 10000);
+    const unsubTrades = subscribeTeslaLiveTrades(({ price, timestamp }) => {
+      setMarketData((prev) => (prev ? { ...prev, price, timestamp } : prev));
+    });
 
     return () => {
       unsub();
+      unsubTrades();
       clearInterval(timer);
     };
   }, []);
@@ -59,6 +63,9 @@ export default function MyInvestments() {
             <span className="font-bold text-[#111111] tabular-nums">
               {formatCurrency(marketData.price)}
             </span>
+            {marketData.marketStatus && (
+              <span className="text-neutral-500">({marketData.marketStatus})</span>
+            )}
           </div>
         )}
       </div>

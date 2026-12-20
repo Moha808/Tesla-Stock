@@ -130,10 +130,22 @@ export default function ResetPasswordPage() {
               </form>
             )}
 
-            <div className="text-center">
-              <Link to="/login" className="text-sm font-semibold text-[#111111] hover:text-[#E82127]">
-                Go to Sign In
+            <div className="flex flex-wrap items-center justify-center gap-4 text-sm">
+              <Link to="/login" className="font-semibold text-[#111111] hover:text-[#E82127]">
+                Investor Sign In
               </Link>
+              <span className="text-neutral-300">•</span>
+              <Link to="/admin/login" className="font-semibold text-[#111111] hover:text-[#E82127]">
+                Admin Sign In
+              </Link>
+              {!completed && (
+                <>
+                  <span className="text-neutral-300">•</span>
+                  <Link to="/forgot-password" className="font-semibold text-[#E82127] hover:underline">
+                    Request New Link
+                  </Link>
+                </>
+              )}
             </div>
           </>
         )}

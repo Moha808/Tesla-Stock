@@ -5,16 +5,15 @@ import { formatCurrency, formatDateTime } from '../../services/validation';
 import StatusBadge from '../../components/common/StatusBadge';
 
 const FALLBACK_PAYOUT_METHODS = [
-  { assetId: 'usdt_erc20', symbol: 'USDT', network: 'Ethereum ERC-20 / TRC-20' },
-  { assetId: 'btc_mainnet', symbol: 'BTC', network: 'Bitcoin Mainnet' },
-  { assetId: 'eth_erc20', symbol: 'ETH', network: 'Ethereum ERC-20' },
+  { assetId: 'usdt_trc20', symbol: 'USDT', network: 'TRON (TRC20)' },
+  { assetId: 'btc_mainnet', symbol: 'BTC', network: 'BTC (Bitcoin Mainnet)' },
 ];
 
 export default function WithdrawPage() {
   const [configuredAssets, setConfiguredAssets] = useState([]);
   const [withdrawals, setWithdrawals] = useState([]);
   const [profile, setProfile] = useState({});
-  const [assetId, setAssetId] = useState('usdt_erc20');
+  const [assetId, setAssetId] = useState('usdt_trc20');
   const [amount, setAmount] = useState('');
   const [destinationAddress, setDestinationAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -22,7 +21,10 @@ export default function WithdrawPage() {
 
   useEffect(() => {
     const unsubAssets = platformService.subscribeCryptoAssets((assetList) => {
-      setConfiguredAssets(assetList);
+      const supported = (assetList || []).filter(
+        (a) => String(a.symbol || '').toUpperCase() !== 'ETH'
+      );
+      setConfiguredAssets(supported);
     });
     const unsubDash = platformService.subscribeUserDashboard((dash) => {
       setWithdrawals(dash.withdrawals || []);
@@ -167,7 +169,7 @@ export default function WithdrawPage() {
               placeholder={
                 selectedAsset?.symbol === 'BTC'
                   ? 'bc1q... or 1.../3...'
-                  : '0x... (40 hex characters)'
+                  : 'T... (TRON TRC20 wallet address)'
               }
               className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 font-mono text-xs"
             />

@@ -79,6 +79,7 @@ const ADMIN_NAV = [
   { to: '/admin/markets', label: 'Market Management', icon: TrendingUp },
   { to: '/admin/crypto', label: 'Crypto Configuration', icon: Coins },
   { to: '/admin/audit-logs', label: 'Reports & Audit Logs', icon: FileSpreadsheet },
+  { to: '/admin/security', label: 'Account Security', icon: Shield },
 ];
 
 export default function App() {
@@ -141,6 +142,7 @@ export default function App() {
             <Route path="markets" element={<AdminMarkets />} />
             <Route path="crypto" element={<AdminCrypto />} />
             <Route path="audit-logs" element={<AdminAuditLogs />} />
+            <Route path="security" element={<SecurityPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -12,8 +12,20 @@ export function getPlanParticipationRate(item = {}) {
   if (id.includes('mobility') || name.includes('mobility') || name.includes('reserve')) {
     return 0.25;
   }
+  if (id.includes('gigafactory') || name.includes('gigafactory')) {
+    return 0.6;
+  }
   if (id.includes('ev_battery') || name.includes('battery') || name.includes('supply')) {
     return 0.75;
+  }
+  if (id.includes('clean_energy') || name.includes('megapack') || name.includes('energy storage')) {
+    return 1.15;
+  }
+  if (id.includes('autonomy') || name.includes('autonomy') || name.includes('robotics')) {
+    return 1.3;
+  }
+  if (id.includes('institutional') || name.includes('institutional')) {
+    return 1.5;
   }
   return 1.0;
 }

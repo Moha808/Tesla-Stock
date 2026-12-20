@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, AlertCircle } from 'lucide-react';
 import { platformService } from '../../services/platformService';
 import StatusBadge from '../../components/common/StatusBadge';
 import Modal from '../../components/common/Modal';
+import CryptoQrCard from '../../components/common/CryptoQrCard';
 
 const EMPTY_ASSET = {
   symbol: '',
   name: '',
   network: '',
   walletAddress: '',
+  qrCodeUrl: '',
   instructions: '',
   enabled: true,
 };
@@ -16,11 +18,15 @@ const EMPTY_ASSET = {
 export default function AdminCrypto() {
   const [assets, setAssets] = useState([]);
   const [modal, setModal] = useState({ open: false, assetId: null, form: EMPTY_ASSET });
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const unsub = platformService.subscribeAdminDashboard((res) => {
-      setAssets(res.cryptoSettings || []);
+      const supported = (res.cryptoSettings || []).filter(
+        (a) => String(a.symbol || '').toUpperCase() !== 'ETH'
+      );
+      setAssets(supported);
     });
     return () => unsub();
   }, []);
@@ -28,22 +34,30 @@ export default function AdminCrypto() {
   async function handleSave(e) {
     e.preventDefault();
     setBusy(true);
+    setError('');
     try {
       await platformService.adminSaveCryptoAsset({
         assetId: modal.assetId,
         payload: modal.form,
       });
       setModal({ open: false, assetId: null, form: EMPTY_ASSET });
+    } catch (err) {
+      setError(err.message || 'Failed to save cryptocurrency configuration.');
     } finally {
       setBusy(false);
     }
   }
 
   async function toggleEnabled(a) {
-    await platformService.adminSaveCryptoAsset({
-      assetId: a.assetId,
-      payload: { ...a, enabled: !a.enabled },
-    });
+    setError('');
+    try {
+      await platformService.adminSaveCryptoAsset({
+        assetId: a.assetId,
+        payload: { ...a, enabled: !a.enabled },
+      });
+    } catch (err) {
+      setError(err.message || 'Failed to update method status.');
+    }
   }
 
   return (
@@ -70,7 +84,7 @@ export default function AdminCrypto() {
               }}
               className="px-4 py-2.5 rounded-xl bg-[#E82127] text-white text-xs font-semibold hover:bg-[#c81b20] cursor-pointer"
             >
-              Load BTC/ETH/USDT Templates
+              Load BTC &amp; USDT Templates
             </button>
           )}
           <button
@@ -82,6 +96,13 @@ export default function AdminCrypto() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
         {assets.map((a) => (
@@ -96,6 +117,7 @@ export default function AdminCrypto() {
             <p className="font-mono text-xs bg-neutral-50 p-2.5 rounded-lg border border-neutral-200 break-all">
               {a.walletAddress}
             </p>
+            <CryptoQrCard asset={a} compact />
             <p className="text-xs text-neutral-500 leading-relaxed">{a.instructions}</p>
             <div className="flex items-center gap-3 pt-2 text-xs">
               <button
@@ -167,6 +189,20 @@ export default function AdminCrypto() {
               onChange={(e) =>
                 setModal((s) => ({ ...s, form: { ...s.form, walletAddress: e.target.value } }))
               }
+              className="w-full p-2.5 rounded-xl border border-neutral-300 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold mb-1">
+              Custom QR Code Image URL (Optional — auto-generated from address if blank)
+            </label>
+            <input
+              type="url"
+              value={modal.form.qrCodeUrl || ''}
+              onChange={(e) =>
+                setModal((s) => ({ ...s, form: { ...s.form, qrCodeUrl: e.target.value } }))
+              }
+              placeholder="https://... (optional)"
               className="w-full p-2.5 rounded-xl border border-neutral-300 font-mono"
             />
           </div>

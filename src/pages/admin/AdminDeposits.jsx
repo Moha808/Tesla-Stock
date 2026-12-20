@@ -16,6 +16,7 @@ export default function AdminDeposits() {
     confirmationsVerified: false,
   });
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [pageSuccess, setPageSuccess] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function AdminDeposits() {
     if (!selected) return;
     setBusy(true);
     setFeedback({ type: '', text: '' });
+    setPageSuccess('');
     try {
       await platformService.adminReviewDeposit({
         depositId: selected.depositId,
@@ -48,6 +50,13 @@ export default function AdminDeposits() {
         verificationNotes: notes,
         checklist,
       });
+      const label =
+        decision === 'approved'
+          ? `Deposit Successful: Approved ${formatCurrency(selected.amount)} for ${selected.userEmail || selected.userId} and credited their available balance.`
+          : decision === 'rejected'
+            ? `Deposit ${selected.depositId} rejected.`
+            : `Deposit ${selected.depositId} marked Under Review.`;
+      setPageSuccess(label);
       setSelected(null);
     } catch (err) {
       setFeedback({ type: 'error', text: err.message || 'Review action failed.' });
@@ -65,6 +74,13 @@ export default function AdminDeposits() {
           crediting any account.
         </p>
       </div>
+
+      {pageSuccess && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{pageSuccess}</span>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden">
         <div className="overflow-x-auto">
@@ -111,6 +127,14 @@ export default function AdminDeposits() {
                   </td>
                 </tr>
               ))}
+              {deposits.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-10 text-center text-xs text-neutral-500">
+                    No deposit requests submitted yet. Once investors submit a BTC or USDT hash or
+                    you credit a deposit under User Management, records will appear here.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -169,7 +193,25 @@ export default function AdminDeposits() {
             {['pending', 'under_review'].includes(selected.status) ? (
               <>
                 <div className="space-y-2 p-3.5 rounded-xl border border-neutral-200">
-                  <p className="font-semibold text-[#111111]">Independent Verification Checklist (Required for Approval)</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#111111]">
+                      Independent Verification Checklist (Required for Approval)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setChecklist({
+                          networkVerified: true,
+                          amountVerified: true,
+                          addressVerified: true,
+                          confirmationsVerified: true,
+                        })
+                      }
+                      className="text-[11px] font-semibold text-[#E82127] hover:underline cursor-pointer shrink-0"
+                    >
+                      Confirm All 4
+                    </button>
+                  </div>
                   {[
                     ['networkVerified', 'Network & token standard match configured destination'],
                     ['amountVerified', 'Received on-chain amount matches USD equivalent'],

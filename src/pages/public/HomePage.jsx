@@ -2,17 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  ShieldCheck,
+  LogIn,
   Lock,
   FileCheck2,
   BarChart3,
   ChevronDown,
   Layers,
-  CheckCircle2,
+  TrendingUp,
+  QrCode,
+  Globe,
 } from 'lucide-react';
 import TeslaMarketWidget from '../../components/common/TeslaMarketWidget';
 import StatusBadge from '../../components/common/StatusBadge';
 import { platformService } from '../../services/platformService';
+import { STARTER_INVESTMENT_PRODUCTS } from '../../config/catalogDefaults';
+import { getPlanParticipationRate } from '../../services/investmentValuation';
+import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../services/validation';
 import { BRAND } from '../../config/constants';
 
@@ -69,12 +74,21 @@ const FAQS = [
 ];
 
 export default function HomePage() {
-  const [products, setProducts] = useState([]);
+  const { isAuthenticated, isAdmin } = useAuth();
+  const [products, setProducts] = useState(STARTER_INVESTMENT_PRODUCTS);
   const [openFaq, setOpenFaq] = useState(0);
 
   useEffect(() => {
     const unsub = platformService.subscribeInvestmentProducts((list) => {
-      setProducts(list.slice(0, 3));
+      if (Array.isArray(list) && list.length > 0) {
+        const existingIds = new Set(list.map((p) => p.productId));
+        const unseededExtras = STARTER_INVESTMENT_PRODUCTS.filter(
+          (p) => !existingIds.has(p.productId)
+        );
+        setProducts([...list, ...unseededExtras]);
+      } else {
+        setProducts(STARTER_INVESTMENT_PRODUCTS);
+      }
     });
     return () => unsub();
   }, []);
@@ -82,63 +96,78 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero */}
-      <section className="bg-[#111111] text-white relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(232,33,39,0.22),transparent_45%)] pointer-events-none" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 lg:py-28 relative">
-          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6 min-w-0">
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08]">
-                Disciplined exposure to Tesla-linked market dynamics.
-              </h1>
-              <p className="text-base sm:text-lg text-neutral-300 max-w-2xl leading-relaxed">
-                {BRAND.name} combines structured investment product governance, verified TSLA market
-                benchmarking, and administrator-audited ledger controls inside a transparent fintech
-                workspace.
-              </p>
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+      <section className="bg-[#111111] text-white relative overflow-hidden border-b border-neutral-800">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(232,33,39,0.20),transparent_60%)] pointer-events-none" />
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-16 pb-20 sm:pt-24 sm:pb-28 relative text-center space-y-7">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-neutral-300">
+            <span className="w-2 h-2 rounded-full bg-[#E82127] animate-pulse" />
+            NASDAQ:TSLA Market Intelligence &amp; Structured Portfolios
+          </div>
+
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] max-w-4xl mx-auto">
+            Disciplined exposure to Tesla-linked market dynamics.
+          </h1>
+
+          <p className="text-base sm:text-lg text-neutral-300 max-w-2xl mx-auto leading-relaxed">
+            {BRAND.name} pairs real-time NASDAQ:TSLA market telemetry with structured benchmark
+            plans and administrator-verified BTC &amp; USDT funding in a single minimalist platform.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 pt-2">
+            {isAuthenticated ? (
+              <Link
+                to={isAdmin ? '/admin' : '/dashboard'}
+                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#E82127] text-white font-semibold text-sm hover:bg-[#c81b20] transition-colors shadow-lg shadow-[#E82127]/25"
+              >
+                {isAdmin ? 'Open Admin Console' : 'Open Dashboard'}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            ) : (
+              <>
                 <Link
                   to="/register"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#E82127] text-white font-semibold text-sm hover:bg-[#c81b20] transition-colors shadow-lg shadow-[#E82127]/20"
+                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#E82127] text-white font-semibold text-sm hover:bg-[#c81b20] transition-colors shadow-lg shadow-[#E82127]/25"
                 >
                   Create Account
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
-                  to="/plans"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 border border-white/20 text-white font-semibold text-sm hover:bg-white/15 transition-colors"
+                  to="/login"
+                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-white text-[#111111] font-semibold text-sm hover:bg-neutral-200 transition-colors"
                 >
-                  Explore Plans
+                  <LogIn className="w-4 h-4" />
+                  Login
                 </Link>
+              </>
+            )}
+            <Link
+              to="/plans"
+              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-white/10 border border-white/20 text-white font-semibold text-sm hover:bg-white/15 transition-colors"
+            >
+              Explore Plans
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-8 max-w-3xl mx-auto text-left">
+            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
+              <TrendingUp className="w-5 h-5 text-[#E82127] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Live TSLA Telemetry</p>
+                <p className="text-[11px] text-neutral-400 truncate">10-second quote refresh</p>
               </div>
             </div>
-
-            <div className="lg:col-span-5">
-              <div className="rounded-2xl bg-neutral-900/90 border border-neutral-800 p-6 space-y-5 shadow-2xl">
-                <div className="flex items-center justify-between border-b border-neutral-800 pb-4">
-                  <div>
-                    <p className="text-xs uppercase tracking-wider text-neutral-400">Governance Model</p>
-                    <p className="text-lg font-bold text-white mt-0.5">Institutional Audit Controls</p>
-                  </div>
-                  <ShieldCheck className="w-7 h-7 text-[#E82127]" />
-                </div>
-                <ul className="space-y-3 text-sm text-neutral-300">
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Server-side Firestore transactions &amp; balance reservation</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Duplicate transaction hash blocking &amp; manual deposit verification</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Live NASDAQ:TSLA market API integration with zero fabricated prices</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Immutable administrator audit logs for every financial decision</span>
-                  </li>
-                </ul>
+            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
+              <QrCode className="w-5 h-5 text-[#E82127] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">BTC &amp; USDT QR Funding</p>
+                <p className="text-[11px] text-neutral-400 truncate">Direct wallet &amp; TRC20 support</p>
+              </div>
+            </div>
+            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
+              <Globe className="w-5 h-5 text-[#E82127] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Worldwide Access</p>
+                <p className="text-[11px] text-neutral-400 truncate">Global registration &amp; tracking</p>
               </div>
             </div>
           </div>
@@ -146,38 +175,8 @@ export default function HomePage() {
       </section>
 
       {/* Live Tesla Market Chart */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-4">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-8 relative z-10 pb-8">
         <TeslaMarketWidget compact defaultRange="1d" />
-      </section>
-
-      {/* Platform Overview */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
-        <div className="grid md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
-            <Layers className="w-6 h-6 text-[#E82127]" />
-            <h2 className="text-lg font-bold text-[#111111]">Structured Product Governance</h2>
-            <p className="text-sm text-neutral-600 leading-relaxed">
-              Every investment plan is configured by platform administrators with explicit minimum/maximum
-              allocations, holding windows, and documented return methodologies.
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
-            <BarChart3 className="w-6 h-6 text-[#E82127]" />
-            <h2 className="text-lg font-bold text-[#111111]">Indirect TSLA Benchmark Link</h2>
-            <p className="text-sm text-neutral-600 leading-relaxed">
-              Exposure is explicitly <strong>indirect</strong>—linked to verified NASDAQ:TSLA market
-              telemetry rather than conferring direct legal ownership of Tesla, Inc. common stock.
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
-            <Lock className="w-6 h-6 text-[#E82127]" />
-            <h2 className="text-lg font-bold text-[#111111]">Manual Settlement Oversight</h2>
-            <p className="text-sm text-neutral-600 leading-relaxed">
-              No balance is ever credited automatically from a screenshot or raw hash. Compliance admins
-              verify network, token, amount, destination, and confirmations first.
-            </p>
-          </div>
-        </div>
       </section>
 
       {/* Investment Plans Preview */}
@@ -204,46 +203,84 @@ export default function HomePage() {
             No active investment products have been published yet. Administrators can configure products in the Admin Console.
           </div>
         ) : (
-          <div className="grid md:grid-cols-3 gap-6">
-            {products.map((product) => (
-              <div
-                key={product.productId}
-                className="bg-white rounded-2xl border border-neutral-200 p-6 flex flex-col justify-between shadow-xs"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-xs font-mono text-neutral-500">{product.duration}</span>
-                    <StatusBadge status={product.status} />
-                  </div>
-                  <h3 className="text-lg font-bold text-[#111111]">{product.name}</h3>
-                  <p className="mt-2 text-sm text-neutral-600 leading-relaxed line-clamp-3">
-                    {product.description}
-                  </p>
-                  <div className="mt-4 pt-4 border-t border-neutral-100 grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <span className="text-neutral-500 block">Minimum</span>
-                      <span className="font-semibold text-[#111111] tabular-nums">
-                        {formatCurrency(product.minimumAmount)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block">Maximum</span>
-                      <span className="font-semibold text-[#111111] tabular-nums">
-                        {formatCurrency(product.maximumAmount)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <Link
-                  to="/plans"
-                  className="mt-6 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#111111] text-white text-sm font-medium hover:bg-[#E82127] transition-colors"
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {products.map((product) => {
+              const rate = getPlanParticipationRate(product);
+              return (
+                <div
+                  key={product.productId}
+                  className="bg-white rounded-2xl border border-neutral-200 p-6 flex flex-col justify-between shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all"
                 >
-                  Inspect Terms &amp; Risks
-                </Link>
-              </div>
-            ))}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="text-xs font-mono text-neutral-500">{product.duration}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md bg-neutral-100 text-[11px] font-mono font-semibold text-[#111111]">
+                          {rate.toFixed(2)}x TSLA
+                        </span>
+                        <StatusBadge status={product.status} />
+                      </div>
+                    </div>
+                    <h3 className="text-lg font-bold text-[#111111]">{product.name}</h3>
+                    <p className="mt-2 text-sm text-neutral-600 leading-relaxed line-clamp-3">
+                      {product.description}
+                    </p>
+                    <div className="mt-4 pt-4 border-t border-neutral-100 grid grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <span className="text-neutral-500 block">Minimum</span>
+                        <span className="font-semibold text-[#111111] tabular-nums">
+                          {formatCurrency(product.minimumAmount)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-neutral-500 block">Maximum</span>
+                        <span className="font-semibold text-[#111111] tabular-nums">
+                          {formatCurrency(product.maximumAmount)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <Link
+                    to="/plans"
+                    className="mt-6 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#111111] text-white text-sm font-medium hover:bg-[#E82127] transition-colors"
+                  >
+                    Inspect Terms &amp; Risks
+                  </Link>
+                </div>
+              );
+            })}
           </div>
         )}
+      </section>
+
+      {/* Platform Overview */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+        <div className="grid md:grid-cols-3 gap-6">
+          <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
+            <Layers className="w-6 h-6 text-[#E82127]" />
+            <h2 className="text-lg font-bold text-[#111111]">Structured Product Governance</h2>
+            <p className="text-sm text-neutral-600 leading-relaxed">
+              Every investment plan is configured by platform administrators with explicit minimum/maximum
+              allocations, holding windows, and documented return methodologies.
+            </p>
+          </div>
+          <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
+            <BarChart3 className="w-6 h-6 text-[#E82127]" />
+            <h2 className="text-lg font-bold text-[#111111]">Indirect TSLA Benchmark Link</h2>
+            <p className="text-sm text-neutral-600 leading-relaxed">
+              Exposure is explicitly <strong>indirect</strong>—linked to verified NASDAQ:TSLA market
+              telemetry rather than conferring direct legal ownership of Tesla, Inc. common stock.
+            </p>
+          </div>
+          <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
+            <Lock className="w-6 h-6 text-[#E82127]" />
+            <h2 className="text-lg font-bold text-[#111111]">Manual Settlement Oversight</h2>
+            <p className="text-sm text-neutral-600 leading-relaxed">
+              No balance is ever credited automatically from a screenshot or raw hash. Compliance admins
+              verify network, token, amount, destination, and confirmations first.
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* How It Works */}

@@ -36,6 +36,10 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
       cb([]);
       return () => {};
     });
+    vi.spyOn(platformService, 'subscribeCryptoAssets').mockImplementation((cb) => {
+      cb([]);
+      return () => {};
+    });
     vi.spyOn(platformService, 'subscribeUserDashboard').mockImplementation((cb) => {
       cb({
         profile: activeUser || {},
@@ -76,6 +80,10 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
       ).toBeInTheDocument();
     });
     expect(screen.queryByText(/LOCAL DEMO SANDBOX/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Institutional Audit Controls/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /^Login$/i }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/TSLA Mobility Liquidity Reserve \(60D\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/TSLA Institutional Capital Note \(365D\)/i)).toBeInTheDocument();
 
     const toggleButtons = screen.getAllByRole('button', { name: /Switch to dark mode/i });
     fireEvent.click(toggleButtons[0]);
@@ -214,6 +222,232 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
     render(<App />);
     await waitFor(() => {
       expect(screen.getByText(/Portfolio Overview/i)).toBeInTheDocument();
+    });
+  });
+
+  it('displays BTC and USDT QR deposit cards on user deposit page without ETH', async () => {
+    activeUser = {
+      uid: 'u3',
+      email: 'qr@example.com',
+      fullName: 'QR Investor',
+      role: 'user',
+      accountStatus: 'active',
+      emailVerified: true,
+    };
+    vi.spyOn(platformService, 'subscribeCryptoAssets').mockImplementation((cb) => {
+      cb([
+        {
+          assetId: 'btc_mainnet',
+          symbol: 'BTC',
+          name: 'Bitcoin',
+          network: 'BTC (Bitcoin Mainnet)',
+          walletAddress: 'bc1qexamplewalletaddress000000000000',
+          enabled: true,
+        },
+        {
+          assetId: 'usdt_trc20',
+          symbol: 'USDT',
+          name: 'Tether USD',
+          network: 'TRON (TRC20)',
+          walletAddress: 'TExampleTrc20WalletAddress000000000',
+          enabled: true,
+        },
+        {
+          assetId: 'eth_erc20',
+          symbol: 'ETH',
+          name: 'Ethereum',
+          network: 'Ethereum ERC-20',
+          walletAddress: '0xExampleEthAddress',
+          enabled: true,
+        },
+      ]);
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/dashboard/deposit');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Scan QR Code to Deposit \(BTC \/ USDT\)/i)).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/BTC Deposit/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/USDT Deposit/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ETH Deposit/i)).not.toBeInTheDocument();
+  });
+
+  it('renders updated About page content cleanly', async () => {
+    window.history.pushState({}, '', '/about');
+    render(<App />);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/address financial instability around the world/i)
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/real estate management and investment company/i)
+    ).toBeInTheDocument();
+  });
+
+  it('navigates from Admin Overview Review Deposits & Review Withdrawals buttons and opens review modals', async () => {
+    activeUser = {
+      uid: 'a1',
+      email: 'admin@example.com',
+      fullName: 'Admin User',
+      role: 'admin',
+      accountStatus: 'active',
+      emailVerified: true,
+    };
+    vi.spyOn(platformService, 'subscribeAdminDashboard').mockImplementation((cb) => {
+      cb({
+        users: [],
+        investmentProducts: [],
+        investments: [],
+        deposits: [
+          {
+            depositId: 'dep_1',
+            userId: 'u1',
+            userEmail: 'investor@example.com',
+            asset: 'USDT',
+            network: 'TRON (TRC20)',
+            amount: 500,
+            transactionHash: '0x1234567890abcdef1234567890abcdef',
+            status: 'pending',
+            createdAt: '2026-12-20T00:00:00.000Z',
+          },
+        ],
+        withdrawals: [
+          {
+            withdrawalId: 'wd_1',
+            userId: 'u1',
+            userEmail: 'investor@example.com',
+            asset: 'BTC',
+            network: 'BTC (Bitcoin Mainnet)',
+            amount: 250,
+            destinationAddress: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq',
+            status: 'pending',
+            createdAt: '2026-12-20T00:00:00.000Z',
+          },
+        ],
+        transactions: [],
+        cryptoSettings: [],
+        auditLogs: [],
+        supportTickets: [],
+        platformConfig: { catalogSeeded: true },
+      });
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/admin');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Review Deposits \(1\)/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('link', { name: /Review Deposits \(1\)/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Deposit Management/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Verify$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Approve & Credit Ledger/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Close modal/i }));
+
+    fireEvent.click(screen.getAllByRole('link', { name: /Withdrawal Management/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Withdrawal Management/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Approve & Mark Paid Outside Site/i)).toBeInTheDocument();
+    });
+  });
+
+  it('verifies and completes password reset on /reset-password and pre-fills Forgot Password from /admin/login', async () => {
+    window.history.pushState({}, '', '/admin/login');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Administrator Sign In/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('admin@yourdomain.com'), {
+      target: { value: 'admin@example.com' },
+    });
+    fireEvent.click(screen.getByRole('link', { name: /Forgot password\?/i }));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('admin@example.com')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('link', { name: /Back to Sign In/i })).toHaveAttribute(
+      'href',
+      '/admin/login'
+    );
+
+    const verifySpy = vi
+      .spyOn(platformService, 'verifyResetCode')
+      .mockResolvedValue('admin@example.com');
+    const confirmSpy = vi
+      .spyOn(platformService, 'confirmPasswordResetCode')
+      .mockResolvedValue({ updated: true });
+
+    window.history.pushState({}, '', '/reset-password?oobCode=sample-oob-123');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Set New Password/i)).toBeInTheDocument();
+      expect(screen.getByText('admin@example.com')).toBeInTheDocument();
+    });
+
+    const pwInputs = screen.getAllByPlaceholderText(/Min 6 characters|Repeat new password/i);
+    fireEvent.change(pwInputs[0], { target: { value: 'NewStrongPass99' } });
+    fireEvent.change(pwInputs[1], { target: { value: 'NewStrongPass99' } });
+    fireEvent.click(screen.getByRole('button', { name: /Update Password/i }));
+
+    await waitFor(() => {
+      expect(verifySpy).toHaveBeenCalledWith('sample-oob-123');
+      expect(confirmSpy).toHaveBeenCalledWith('sample-oob-123', 'NewStrongPass99');
+      expect(screen.getByText(/Your password has been updated/i)).toBeInTheDocument();
+    });
+  });
+
+  it('shows Deposit Successful banner on investor dashboard when an approved deposit exists', async () => {
+    activeUser = {
+      uid: 'u4',
+      email: 'funded@example.com',
+      fullName: 'Funded Investor',
+      role: 'user',
+      accountStatus: 'active',
+      emailVerified: true,
+      availableBalance: 5000,
+    };
+    vi.spyOn(platformService, 'subscribeUserDashboard').mockImplementation((cb) => {
+      cb({
+        profile: activeUser,
+        investments: [],
+        deposits: [
+          {
+            depositId: 'dep_ok_1',
+            asset: 'USDT',
+            amount: 5000,
+            status: 'approved',
+            verificationNotes: 'WhatsApp verified',
+            reviewedAt: '2026-12-20T12:00:00.000Z',
+            createdAt: '2026-12-20T11:55:00.000Z',
+          },
+        ],
+        withdrawals: [],
+        transactions: [],
+        supportTickets: [],
+      });
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/dashboard');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Deposit Successful — \$5,000\.00 Credited/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss deposit notification/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Deposit Successful — \$5,000\.00 Credited/i)).not.toBeInTheDocument();
     });
   });
 });

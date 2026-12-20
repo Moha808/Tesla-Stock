@@ -84,6 +84,14 @@ export default function Navbar() {
         </div>
 
         <div className="md:hidden flex items-center gap-2">
+          {!isAuthenticated && (
+            <Link
+              to="/login"
+              className="px-3 py-1.5 rounded-lg bg-[#111111] text-white text-xs font-semibold hover:bg-[#E82127] transition-colors"
+            >
+              Login
+            </Link>
+          )}
           <ThemeToggle />
           <button
             type="button"

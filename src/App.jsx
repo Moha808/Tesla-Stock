@@ -13,6 +13,7 @@ import {
   Users,
   Coins,
   FileSpreadsheet,
+  FileText,
 } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -42,6 +43,7 @@ import MyInvestments from './pages/dashboard/MyInvestments';
 import DepositPage from './pages/dashboard/DepositPage';
 import WithdrawPage from './pages/dashboard/WithdrawPage';
 import TransactionsPage from './pages/dashboard/TransactionsPage';
+import ManualTransactionsPage from './pages/dashboard/ManualTransactionsPage';
 import DashboardMarketPage from './pages/dashboard/DashboardMarketPage';
 import ProfilePage from './pages/dashboard/ProfilePage';
 import SecurityPage from './pages/dashboard/SecurityPage';
@@ -56,6 +58,7 @@ import AdminInvestments from './pages/admin/AdminInvestments';
 import AdminMarkets from './pages/admin/AdminMarkets';
 import AdminCrypto from './pages/admin/AdminCrypto';
 import AdminAuditLogs from './pages/admin/AdminAuditLogs';
+import AdminManualTransactions from './pages/admin/AdminManualTransactions';
 
 const USER_NAV = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -64,6 +67,7 @@ const USER_NAV = [
   { to: '/dashboard/deposit', label: 'Deposit', icon: ArrowDownLeft },
   { to: '/dashboard/withdraw', label: 'Withdraw', icon: ArrowUpRight },
   { to: '/dashboard/transactions', label: 'Transactions', icon: ListOrdered },
+  { to: '/dashboard/manual-transactions', label: 'Manual History', icon: FileText },
   { to: '/dashboard/markets', label: 'Market Overview', icon: TrendingUp },
   { to: '/dashboard/profile', label: 'Profile', icon: User },
   { to: '/dashboard/security', label: 'Security', icon: Shield },
@@ -78,6 +82,7 @@ const ADMIN_NAV = [
   { to: '/admin/investments', label: 'Investment Management', icon: Layers },
   { to: '/admin/markets', label: 'Market Management', icon: TrendingUp },
   { to: '/admin/crypto', label: 'Crypto Configuration', icon: Coins },
+  { to: '/admin/manual-transactions', label: 'Manual Tx History', icon: FileText },
   { to: '/admin/audit-logs', label: 'Reports & Audit Logs', icon: FileSpreadsheet },
   { to: '/admin/security', label: 'Account Security', icon: Shield },
 ];
@@ -119,6 +124,7 @@ export default function App() {
             <Route path="deposit" element={<DepositPage />} />
             <Route path="withdraw" element={<WithdrawPage />} />
             <Route path="transactions" element={<TransactionsPage />} />
+            <Route path="manual-transactions" element={<ManualTransactionsPage />} />
             <Route path="markets" element={<DashboardMarketPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="security" element={<SecurityPage />} />
@@ -141,6 +147,7 @@ export default function App() {
             <Route path="investments" element={<AdminInvestments />} />
             <Route path="markets" element={<AdminMarkets />} />
             <Route path="crypto" element={<AdminCrypto />} />
+            <Route path="manual-transactions" element={<AdminManualTransactions />} />
             <Route path="audit-logs" element={<AdminAuditLogs />} />
             <Route path="security" element={<SecurityPage />} />
           </Route>

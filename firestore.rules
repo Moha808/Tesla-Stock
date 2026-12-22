@@ -159,6 +159,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /manualTransactions/{recordId} {
+      allow get: if isAdmin() || (isSignedIn() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && isAccountActive()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.currency in ['BTC', 'USDT']
+        && request.resource.data.amount > 0
+        && request.resource.data.source in ['csv_upload', 'pdf_upload']
+      );
+      allow update, delete: if isAdmin();
+    }
+
     match /marketData/{symbol} {
       allow read: if true;
       allow write: if isAdmin();

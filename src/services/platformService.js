@@ -20,6 +20,7 @@ import {
   where,
   setDoc,
   updateDoc,
+  deleteDoc,
   runTransaction,
   increment,
   arrayUnion,
@@ -409,6 +410,7 @@ export const platformService = {
         deposits: [],
         withdrawals: [],
         transactions: [],
+        manualTransactions: [],
         supportTickets: [],
         error: null,
       };
@@ -462,6 +464,17 @@ export const platformService = {
           onErr
         ),
         onSnapshot(
+          query(collection(db, 'manualTransactions'), where('userId', '==', uid)),
+          (snap) => {
+            state.manualTransactions = sortByDateDesc(
+              snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+              'transactionDate'
+            );
+            emit();
+          },
+          onErr
+        ),
+        onSnapshot(
           query(collection(db, 'supportTickets'), where('userId', '==', uid)),
           (snap) => {
             state.supportTickets = sortByDateDesc(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
@@ -489,6 +502,7 @@ export const platformService = {
       deposits: [],
       withdrawals: [],
       transactions: [],
+      manualTransactions: [],
       cryptoSettings: [],
       auditLogs: [],
       supportTickets: [],
@@ -545,6 +559,17 @@ export const platformService = {
         collection(db, 'transactions'),
         (snap) => {
           state.transactions = sortByDateDesc(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          emit();
+        },
+        onErr
+      ),
+      onSnapshot(
+        collection(db, 'manualTransactions'),
+        (snap) => {
+          state.manualTransactions = sortByDateDesc(
+            snap.docs.map((d) => ({ id: d.id, ...d.data() })),
+            'transactionDate'
+          );
           emit();
         },
         onErr
@@ -1580,5 +1605,146 @@ export const platformService = {
     }
 
     return { withdrawalId, status: 'completed' };
+  },
+
+  // Manual Transaction History (separate from automatic verified ledger)
+  async adminSaveManualTransaction({
+    recordId = null,
+    targetUid,
+    targetEmail = '',
+    transactionDate,
+    amount,
+    currency,
+    description = '',
+    source = 'admin_manual',
+  }) {
+    const { uid: adminId } = await assertAdminProfile();
+    if (!targetUid) throw new Error('Target user ID is required.');
+    const cur = String(currency || '').trim().toUpperCase();
+    if (!['BTC', 'USDT'].includes(cur)) {
+      throw new Error('Currency must be BTC or USDT.');
+    }
+    const num = Number(amount);
+    if (!Number.isFinite(num) || num <= 0) {
+      throw new Error('Amount must be a positive number.');
+    }
+    if (!transactionDate || !/^\d{4}-\d{2}-\d{2}/.test(String(transactionDate))) {
+      throw new Error('Valid transaction date (YYYY-MM-DD) is required.');
+    }
+
+    const now = new Date().toISOString();
+    const refDoc = recordId
+      ? doc(db, 'manualTransactions', recordId)
+      : doc(collection(db, 'manualTransactions'));
+
+    const record = {
+      recordId: refDoc.id,
+      userId: targetUid,
+      userEmail: String(targetEmail || '').trim(),
+      transactionDate: String(transactionDate).slice(0, 10),
+      amount: Number(num.toFixed(8)),
+      currency: cur,
+      description: String(description || '').trim().slice(0, 240),
+      source: ['admin_manual', 'csv_upload', 'pdf_upload'].includes(source) ? source : 'admin_manual',
+      createdBy: adminId,
+      updatedAt: now,
+    };
+    if (!recordId) record.createdAt = now;
+
+    await setDoc(refDoc, record, { merge: true });
+
+    const auditRef = doc(collection(db, 'auditLogs'));
+    await setDoc(auditRef, {
+      logId: auditRef.id,
+      administratorId: adminId,
+      action: recordId ? 'manual_tx_updated' : 'manual_tx_created',
+      affectedUserId: targetUid,
+      affectedRecordId: refDoc.id,
+      metadata: {
+        transactionDate: record.transactionDate,
+        amount: record.amount,
+        currency: record.currency,
+        source: record.source,
+      },
+      timestamp: now,
+    });
+
+    return record;
+  },
+
+  async adminDeleteManualTransaction(recordId, targetUid = '') {
+    const { uid: adminId } = await assertAdminProfile();
+    if (!recordId) throw new Error('Record ID is required.');
+    await deleteDoc(doc(db, 'manualTransactions', recordId));
+    const auditRef = doc(collection(db, 'auditLogs'));
+    await setDoc(auditRef, {
+      logId: auditRef.id,
+      administratorId: adminId,
+      action: 'manual_tx_deleted',
+      affectedUserId: targetUid || null,
+      affectedRecordId: recordId,
+      timestamp: new Date().toISOString(),
+    });
+    return { deleted: true, recordId };
+  },
+
+  async uploadManualTransactionsBatch({ records, source = 'csv_upload', targetUid = null, targetEmail = '' }) {
+    const { uid, profile } = await assertCurrentUserProfile();
+    const isAdminActor = profile?.role === 'admin';
+    const ownerUid = isAdminActor && targetUid ? targetUid : uid;
+    const ownerEmail = isAdminActor && targetEmail ? targetEmail : profile?.email || '';
+    const allowedSource = ['csv_upload', 'pdf_upload', 'admin_manual'].includes(source)
+      ? source
+      : 'csv_upload';
+    const finalSource = isAdminActor ? allowedSource : allowedSource === 'pdf_upload' ? 'pdf_upload' : 'csv_upload';
+
+    if (!Array.isArray(records) || records.length === 0) {
+      throw new Error('No transaction records to save.');
+    }
+
+    const now = new Date().toISOString();
+    const saved = [];
+    for (const item of records) {
+      const cur = String(item.currency || '').trim().toUpperCase();
+      const num = Number(item.amount);
+      const dt = String(item.transactionDate || '').slice(0, 10);
+      if (!['BTC', 'USDT'].includes(cur) || !Number.isFinite(num) || num <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) {
+        continue;
+      }
+      const refDoc = doc(collection(db, 'manualTransactions'));
+      const rec = {
+        recordId: refDoc.id,
+        userId: ownerUid,
+        userEmail: ownerEmail,
+        transactionDate: dt,
+        amount: Number(num.toFixed(8)),
+        currency: cur,
+        description: String(item.description || '').trim().slice(0, 240),
+        source: finalSource,
+        createdBy: uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await setDoc(refDoc, rec);
+      saved.push(rec);
+    }
+
+    if (saved.length === 0) {
+      throw new Error('No valid BTC/USDT records were found to save.');
+    }
+
+    if (isAdminActor) {
+      const auditRef = doc(collection(db, 'auditLogs'));
+      await setDoc(auditRef, {
+        logId: auditRef.id,
+        administratorId: uid,
+        action: 'manual_tx_bulk_imported',
+        affectedUserId: ownerUid,
+        metadata: { count: saved.length, source: finalSource },
+        timestamp: now,
+      });
+    }
+
+    return { count: saved.length, records: saved };
   },
 };

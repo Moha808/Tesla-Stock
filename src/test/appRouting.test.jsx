@@ -47,6 +47,7 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
         deposits: [],
         withdrawals: [],
         transactions: [],
+        manualTransactions: [],
         supportTickets: [],
       });
       return () => {};
@@ -59,6 +60,7 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
         deposits: [],
         withdrawals: [],
         transactions: [],
+        manualTransactions: [],
         cryptoSettings: [],
         auditLogs: [],
         supportTickets: [],
@@ -328,6 +330,7 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
           },
         ],
         transactions: [],
+        manualTransactions: [],
         cryptoSettings: [],
         auditLogs: [],
         supportTickets: [],
@@ -435,6 +438,7 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
         ],
         withdrawals: [],
         transactions: [],
+        manualTransactions: [],
         supportTickets: [],
       });
       return () => {};
@@ -449,5 +453,116 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
     await waitFor(() => {
       expect(screen.queryByText(/Deposit Successful — \$5,000\.00 Credited/i)).not.toBeInTheDocument();
     });
+  });
+
+  it('supports Admin adding manual BTC/USDT transaction history and User viewing it', async () => {
+    const saveSpy = vi
+      .spyOn(platformService, 'adminSaveManualTransaction')
+      .mockResolvedValue({
+        recordId: 'mtx_1',
+        userId: 'u9',
+        transactionDate: '2026-12-21',
+        amount: 0.25,
+        currency: 'BTC',
+        source: 'admin_manual',
+      });
+
+    activeUser = {
+      uid: 'a1',
+      email: 'admin@example.com',
+      fullName: 'Admin User',
+      role: 'admin',
+      accountStatus: 'active',
+      emailVerified: true,
+    };
+
+    vi.spyOn(platformService, 'subscribeAdminDashboard').mockImplementation((cb) => {
+      cb({
+        users: [{ uid: 'u9', email: 'client@example.com', fullName: 'Client Nine', role: 'user' }],
+        investmentProducts: [],
+        investments: [],
+        deposits: [],
+        withdrawals: [],
+        transactions: [],
+        manualTransactions: [],
+        cryptoSettings: [],
+        auditLogs: [],
+        supportTickets: [],
+        platformConfig: { catalogSeeded: true },
+      });
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/admin/manual-transactions');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Manual Transaction History/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Transaction History/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Add Transaction Record/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText(/0\.50 or 1000/i), {
+      target: { value: '0.25' },
+    });
+    fireEvent.change(screen.getByDisplayValue('USDT'), {
+      target: { value: 'BTC' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/i }));
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetUid: 'u9',
+          amount: 0.25,
+          currency: 'BTC',
+          source: 'admin_manual',
+        })
+      );
+    });
+
+    // Now verify user dashboard displays synced manual history
+    activeUser = {
+      uid: 'u9',
+      email: 'client@example.com',
+      fullName: 'Client Nine',
+      role: 'user',
+      accountStatus: 'active',
+      emailVerified: true,
+    };
+    vi.spyOn(platformService, 'subscribeUserDashboard').mockImplementation((cb) => {
+      cb({
+        profile: activeUser,
+        investments: [],
+        deposits: [],
+        withdrawals: [],
+        transactions: [],
+        manualTransactions: [
+          {
+            recordId: 'mtx_1',
+            userId: 'u9',
+            transactionDate: '2026-12-21',
+            amount: 0.25,
+            currency: 'BTC',
+            description: 'Admin-verified record',
+            source: 'admin_manual',
+          },
+        ],
+        supportTickets: [],
+      });
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/dashboard/manual-transactions');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Recorded Manual Transactions/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Upload Transaction History \(CSV or PDF\)/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2026-12-21' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '0.25' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'BTC' })).toBeInTheDocument();
   });
 });

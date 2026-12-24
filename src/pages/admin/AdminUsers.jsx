@@ -12,6 +12,10 @@ export default function AdminUsers() {
   const [creditAmount, setCreditAmount] = useState('');
   const [creditAsset, setCreditAsset] = useState('USDT');
   const [creditNote, setCreditNote] = useState('');
+  const [editAvailableBalance, setEditAvailableBalance] = useState('0');
+  const [editTotalDeposited, setEditTotalDeposited] = useState('0');
+  const [editTotalAccountBalance, setEditTotalAccountBalance] = useState('0');
+  const [editBalanceNote, setEditBalanceNote] = useState('');
   const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [pageSuccess, setPageSuccess] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,6 +48,14 @@ export default function AdminUsers() {
     setCreditAmount('');
     setCreditAsset('USDT');
     setCreditNote('');
+    setEditAvailableBalance(String(u.availableBalance ?? 0));
+    setEditTotalDeposited(String(u.totalDeposited ?? 0));
+    const computedTotal =
+      (Number(u.availableBalance) || 0) +
+      (Number(u.reservedBalance) || 0) +
+      (Number(u.activeInvestmentValue) || 0);
+    setEditTotalAccountBalance(String(u.totalAccountBalance ?? computedTotal));
+    setEditBalanceNote('');
     setFeedback({ type: '', text: '' });
   }
 
@@ -89,6 +101,36 @@ export default function AdminUsers() {
     }
   }
 
+  async function handleSaveBalances(e) {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setFeedback({ type: '', text: '' });
+    setPageSuccess('');
+    try {
+      const targetUid = selected.uid || selected.id;
+      const res = await platformService.adminUpdateUserBalances({
+        targetUid,
+        availableBalance: Number(editAvailableBalance),
+        totalDeposited: Number(editTotalDeposited),
+        totalAccountBalance: editTotalAccountBalance,
+        note: editBalanceNote,
+      });
+      const msg = `Updated ${selected.email}: Available Balance set to ${formatCurrency(
+        res.availableBalance
+      )}, Total Account Balance set to ${formatCurrency(
+        res.totalAccountBalance ?? res.availableBalance
+      )}, and Total Approved Deposits set to ${formatCurrency(res.totalDeposited)}.`;
+      setFeedback({ type: 'success', text: msg });
+      setPageSuccess(msg);
+      setEditBalanceNote('');
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Failed to update balances.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -124,6 +166,7 @@ export default function AdminUsers() {
                 <th className="px-6 py-3">User</th>
                 <th className="px-6 py-3">Role</th>
                 <th className="px-6 py-3">Available</th>
+                <th className="px-6 py-3">Approved Deposits</th>
                 <th className="px-6 py-3">Active Inv.</th>
                 <th className="px-6 py-3">Status</th>
                 <th className="px-6 py-3">Actions</th>
@@ -139,6 +182,9 @@ export default function AdminUsers() {
                   <td className="px-6 py-3.5 font-mono text-xs uppercase">{u.role}</td>
                   <td className="px-6 py-3.5 tabular-nums font-semibold text-[#111111]">
                     {formatCurrency(u.availableBalance || 0)}
+                  </td>
+                  <td className="px-6 py-3.5 tabular-nums font-medium text-[#111111]">
+                    {formatCurrency(u.totalDeposited || 0)}
                   </td>
                   <td className="px-6 py-3.5 tabular-nums">
                     {formatCurrency(u.activeInvestmentValue || 0)}
@@ -160,7 +206,7 @@ export default function AdminUsers() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-10 text-center text-xs text-neutral-500">
+                  <td colSpan={7} className="px-6 py-10 text-center text-xs text-neutral-500">
                     No matching users found.
                   </td>
                 </tr>
@@ -186,6 +232,23 @@ export default function AdminUsers() {
                 <span className="text-neutral-500 block">Available Balance</span>
                 <span className="font-bold text-sm text-[#111111]">
                   {formatCurrency(selected.availableBalance || 0)}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-500 block">Total Account Balance</span>
+                <span className="font-bold text-sm text-[#111111]">
+                  {formatCurrency(
+                    selected.totalAccountBalance ??
+                      (selected.availableBalance || 0) +
+                        (selected.reservedBalance || 0) +
+                        (selected.activeInvestmentValue || 0)
+                  )}
+                </span>
+              </div>
+              <div>
+                <span className="text-neutral-500 block">Total Approved Deposits</span>
+                <span className="font-bold text-sm text-[#111111]">
+                  {formatCurrency(selected.totalDeposited || 0)}
                 </span>
               </div>
               <div>
@@ -271,6 +334,82 @@ export default function AdminUsers() {
                 className="w-full py-2.5 rounded-xl bg-[#E82127] text-white font-semibold hover:bg-[#c81b20] disabled:opacity-50 cursor-pointer"
               >
                 {busy ? 'Crediting...' : 'Credit User Balance Now'}
+              </button>
+            </form>
+
+            {/* Direct Balance, Total Account Balance & Total Approved Deposits Editor */}
+            <form
+              onSubmit={handleSaveBalances}
+              className="p-4 rounded-xl border border-neutral-200 bg-white space-y-3"
+            >
+              <p className="font-bold text-sm text-[#111111]">
+                Edit Available Balance, Total Account Balance &amp; Total Approved Deposits
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">
+                    Available Balance (USD) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={editAvailableBalance}
+                    onChange={(e) => setEditAvailableBalance(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full p-2.5 rounded-xl border border-neutral-300 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">
+                    Total Account Balance (USD) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={editTotalAccountBalance}
+                    onChange={(e) => setEditTotalAccountBalance(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full p-2.5 rounded-xl border border-neutral-300 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">
+                    Total Approved Deposits (USD) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={editTotalDeposited}
+                    onChange={(e) => setEditTotalDeposited(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full p-2.5 rounded-xl border border-neutral-300 bg-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-neutral-700 mb-1">
+                  Adjustment Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editBalanceNote}
+                  onChange={(e) => setEditBalanceNote(e.target.value)}
+                  placeholder="e.g., Balance reconciliation"
+                  className="w-full p-2.5 rounded-xl border border-neutral-300 bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 rounded-xl bg-[#111111] text-white font-semibold hover:bg-[#E82127] disabled:opacity-50 cursor-pointer"
+              >
+                {busy ? 'Saving...' : 'Save Balance & Deposit Totals'}
               </button>
             </form>
 

@@ -9,7 +9,7 @@ import { platformService } from '../../services/platformService';
 import { formatCurrency, formatDateTime, validateProofFile } from '../../services/validation';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/common/StatusBadge';
-import CryptoQrCard from '../../components/common/CryptoQrCard';
+import CryptoQrCard, { isConfiguredWalletAddress } from '../../components/common/CryptoQrCard';
 
 function formatWhatsappHref(rawNumber, user) {
   const digits = String(rawNumber || '').replace(/[^0-9]/g, '');
@@ -39,7 +39,9 @@ export default function DepositPage() {
     const unsubConfig = platformService.subscribePublicConfig(setConfig);
     const unsubAssets = platformService.subscribeCryptoAssets((assetList) => {
       const supported = (assetList || []).filter(
-        (a) => String(a.symbol || '').toUpperCase() !== 'ETH'
+        (a) =>
+          String(a.symbol || '').toUpperCase() !== 'ETH' &&
+          isConfiguredWalletAddress(a.walletAddress)
       );
       setAssets(supported);
       setSelectedAssetId((prev) =>
@@ -168,13 +170,7 @@ export default function DepositPage() {
                 WhatsApp: {config.whatsappNumber}
               </span>
             </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-              Admin WhatsApp number has not been configured yet. Administrators can set it in{' '}
-              <strong>Admin Console → Market &amp; Platform Configuration</strong>, or you may
-              contact support at <span className="font-mono">{config?.supportEmail}</span>.
-            </div>
-          )}
+          ) : null}
         </div>
 
         <div className="lg:col-span-5 p-5 rounded-2xl bg-neutral-50 border border-neutral-200 space-y-2.5 text-xs text-neutral-700">

@@ -29,11 +29,13 @@ import { platformService } from '../../services/platformService';
 import { fetchTeslaMarketData, subscribeTeslaLiveTrades } from '../../services/marketService';
 import { computeLiveInvestmentValuation } from '../../services/investmentValuation';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency, formatDateTime, formatShortDate } from '../../services/validation';
 import StatCard from '../../components/common/StatCard';
 import StatusBadge from '../../components/common/StatusBadge';
 
-const PIE_COLORS = ['#111111', '#E82127', '#525252', '#9CA3AF'];
+const PIE_COLORS_LIGHT = ['#E82127', '#111111', '#525252', '#9CA3AF'];
+const PIE_COLORS_DARK = ['#E82127', '#F5F5F5', '#A3A3A3', '#525252'];
 
 function formatCompactAxisUsd(value) {
   const num = Number(value);
@@ -45,6 +47,7 @@ function formatCompactAxisUsd(value) {
 
 export default function DashboardOverview() {
   const { user } = useAuth();
+  const { isDark } = useTheme();
   const [data, setData] = useState(null);
   const [marketData, setMarketData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -109,19 +112,29 @@ export default function DashboardOverview() {
   const charts = useMemo(() => {
     if (!data) return { portfolioHistory: [], allocation: [], depositChart: [], withdrawalChart: [] };
 
-    const chronological = [...(data.transactions || [])]
-      .filter((t) => t.status === 'completed')
-      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    const capitalEvents = [
+      ...(data.transactions || [])
+        .filter((t) => t.status === 'completed' && (t.transactionType === 'deposit_credited' || t.transactionType === 'withdrawal_completed'))
+        .map((tx) => ({
+          sortTime: new Date(tx.createdAt || 0).getTime(),
+          date: formatShortDate(tx.createdAt),
+          delta: tx.transactionType === 'deposit_credited' ? Number(tx.amount || 0) : -Number(tx.amount || 0),
+        })),
+      ...(data.manualTransactions || []).map((m) => {
+        const rawDate = m.transactionDate || m.createdAt;
+        return {
+          sortTime: new Date(rawDate || 0).getTime(),
+          date: formatShortDate(rawDate),
+          delta: Number(m.amount || 0),
+        };
+      }),
+    ].sort((a, b) => a.sortTime - b.sortTime);
 
     let runningCashAndInvested = 0;
-    const portfolioHistory = chronological.map((tx) => {
-      if (tx.transactionType === 'deposit_credited') {
-        runningCashAndInvested += tx.amount;
-      } else if (tx.transactionType === 'withdrawal_completed') {
-        runningCashAndInvested = Math.max(0, runningCashAndInvested - tx.amount);
-      }
+    const portfolioHistory = capitalEvents.map((ev) => {
+      runningCashAndInvested = Math.max(0, runningCashAndInvested + ev.delta);
       return {
-        date: formatShortDate(tx.createdAt),
+        date: ev.date,
         recordedCapital: Number(runningCashAndInvested.toFixed(2)),
       };
     });
@@ -138,24 +151,53 @@ export default function DashboardOverview() {
       value: Number(value.toFixed(2)),
     }));
 
-    const depositChart = [...(data.deposits || [])]
-      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
-      .map((d) => ({
+    const depositChart = [
+      ...(data.deposits || []).map((d) => ({
+        sortTime: new Date(d.createdAt || 0).getTime(),
         date: formatShortDate(d.createdAt),
-        amount: d.amount,
+        amount: Number(d.amount || 0),
+        currency: d.asset || 'USD',
+        sourceLabel: d.asset ? `${d.asset} Deposit` : 'Deposit',
         status: d.status,
-      }));
+      })),
+      ...(data.manualTransactions || []).map((m) => {
+        const rawDate = m.transactionDate || m.createdAt;
+        return {
+          sortTime: new Date(rawDate || 0).getTime(),
+          date: formatShortDate(rawDate),
+          amount: Number(m.amount || 0),
+          currency: m.currency || 'USDT',
+          sourceLabel: `${m.currency || 'USDT'} (Manual History)`,
+          status: 'manual',
+        };
+      }),
+    ].sort((a, b) => a.sortTime - b.sortTime);
 
     const withdrawalChart = [...(data.withdrawals || [])]
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
       .map((w) => ({
         date: formatShortDate(w.createdAt),
-        amount: w.amount,
+        amount: Number(w.amount || 0),
         status: w.status,
       }));
 
     return { portfolioHistory, allocation, depositChart, withdrawalChart };
   }, [data, marketData]);
+
+  const pieColors = isDark ? PIE_COLORS_DARK : PIE_COLORS_LIGHT;
+  const gridStroke = isDark ? '#2A2A2A' : '#E5E7EB';
+  const tickColor = isDark ? '#A3A3A3' : '#6B7280';
+  const pieStroke = isDark ? '#141414' : '#FFFFFF';
+  const tooltipContentStyle = {
+    backgroundColor: isDark ? '#1A1A1A' : '#FFFFFF',
+    border: isDark ? '1px solid #333333' : '1px solid #E5E7EB',
+    borderRadius: '0.75rem',
+    color: isDark ? '#F5F5F5' : '#111111',
+    fontSize: '12px',
+  };
+  const tooltipItemStyle = {
+    color: isDark ? '#F5F5F5' : '#111111',
+  };
 
   const latestApprovedDeposit = useMemo(
     () => (data?.deposits || []).find((d) => d.status === 'approved') || null,
@@ -186,8 +228,12 @@ export default function DashboardOverview() {
   }
   const activePortfolioValue =
     liveStats.activeCount > 0 ? liveStats.liveActiveValue : p.activeInvestmentValue || 0;
-  const totalAccountBalance =
+  const computedTotalBalance =
     (p.availableBalance || 0) + (p.reservedBalance || 0) + activePortfolioValue;
+  const totalAccountBalance =
+    typeof p.totalAccountBalance === 'number' && Number.isFinite(p.totalAccountBalance)
+      ? p.totalAccountBalance
+      : computedTotalBalance;
   const combinedPerformance = (p.realizedPerformance || 0) + liveStats.liveUnrealizedPnl;
 
   return (
@@ -334,20 +380,24 @@ export default function DashboardOverview() {
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={charts.portfolioHistory}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6B7280' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: tickColor }} />
                   <YAxis
                     width={56}
-                    tick={{ fontSize: 11, fill: '#6B7280' }}
+                    tick={{ fontSize: 11, fill: tickColor }}
                     tickFormatter={formatCompactAxisUsd}
                   />
-                  <Tooltip formatter={(v) => [formatCurrency(v), 'Recorded Capital']} />
+                  <Tooltip
+                    contentStyle={tooltipContentStyle}
+                    itemStyle={tooltipItemStyle}
+                    formatter={(v) => [formatCurrency(v), 'Recorded Capital']}
+                  />
                   <Area
                     type="monotone"
                     dataKey="recordedCapital"
                     stroke="#E82127"
                     fill="#E82127"
-                    fillOpacity={0.14}
+                    fillOpacity={0.18}
                     strokeWidth={2}
                   />
                 </AreaChart>
@@ -366,37 +416,45 @@ export default function DashboardOverview() {
               No active investments allocated yet.
             </div>
           ) : (
-            <div className="min-h-56 flex flex-col sm:flex-row items-center gap-4">
-              <div className="w-full sm:w-1/2 h-48">
+            <div className="min-h-56 flex flex-col sm:flex-row items-center gap-4 overflow-hidden">
+              <div className="w-full sm:w-[44%] h-48 shrink-0">
                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <PieChart>
                     <Pie
                       data={charts.allocation}
                       dataKey="value"
                       nameKey="name"
-                      innerRadius={42}
+                      innerRadius={44}
                       outerRadius={72}
                       paddingAngle={3}
+                      stroke={pieStroke}
+                      strokeWidth={2}
                     >
                       {charts.allocation.map((entry, idx) => (
-                        <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                        <Cell key={entry.name} fill={pieColors[idx % pieColors.length]} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(v) => formatCurrency(v)} />
+                    <Tooltip
+                      contentStyle={tooltipContentStyle}
+                      itemStyle={tooltipItemStyle}
+                      formatter={(v) => formatCurrency(v)}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="w-full sm:w-1/2 space-y-2 text-xs">
+              <div className="w-full sm:flex-1 min-w-0 space-y-2.5 text-xs">
                 {charts.allocation.map((item, idx) => (
-                  <div key={item.name} className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 truncate">
+                  <div key={item.name} className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                        style={{ backgroundColor: pieColors[idx % pieColors.length] }}
                       />
-                      <span className="truncate text-neutral-700">{item.name}</span>
+                      <span className="truncate text-neutral-700" title={item.name}>
+                        {item.name}
+                      </span>
                     </div>
-                    <span className="font-semibold text-[#111111] tabular-nums">
+                    <span className="font-semibold text-[#111111] tabular-nums shrink-0">
                       {formatCurrency(item.value)}
                     </span>
                   </div>
@@ -409,7 +467,7 @@ export default function DashboardOverview() {
         <div className="bg-white rounded-2xl border border-neutral-200 p-5 sm:p-6 min-w-0">
           <div className="mb-4">
             <h2 className="text-base font-bold text-[#111111]">Deposit History</h2>
-            <p className="text-xs text-neutral-500">Submitted deposit records</p>
+            <p className="text-xs text-neutral-500">Submitted deposits &amp; manual history records</p>
           </div>
           {charts.depositChart.length === 0 ? (
             <div className="h-52 flex items-center justify-center text-xs text-neutral-500">
@@ -419,14 +477,23 @@ export default function DashboardOverview() {
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={charts.depositChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6B7280' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: tickColor }} />
                   <YAxis
                     width={56}
-                    tick={{ fontSize: 11, fill: '#6B7280' }}
+                    tick={{ fontSize: 11, fill: tickColor }}
                     tickFormatter={formatCompactAxisUsd}
                   />
-                  <Tooltip formatter={(v) => [formatCurrency(v), 'Deposit']} />
+                  <Tooltip
+                    contentStyle={tooltipContentStyle}
+                    itemStyle={tooltipItemStyle}
+                    formatter={(v, _name, props) => [
+                      props?.payload?.currency === 'BTC'
+                        ? `${v} BTC`
+                        : formatCurrency(v),
+                      props?.payload?.sourceLabel || 'Deposit',
+                    ]}
+                  />
                   <Bar dataKey="amount" fill="#16A34A" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -447,14 +514,18 @@ export default function DashboardOverview() {
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={charts.withdrawalChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#6B7280' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: tickColor }} />
                   <YAxis
                     width={56}
-                    tick={{ fontSize: 11, fill: '#6B7280' }}
+                    tick={{ fontSize: 11, fill: tickColor }}
                     tickFormatter={formatCompactAxisUsd}
                   />
-                  <Tooltip formatter={(v) => [formatCurrency(v), 'Withdrawal']} />
+                  <Tooltip
+                    contentStyle={tooltipContentStyle}
+                    itemStyle={tooltipItemStyle}
+                    formatter={(v) => [formatCurrency(v), 'Withdrawal']}
+                  />
                   <Bar dataKey="amount" fill="#E82127" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>

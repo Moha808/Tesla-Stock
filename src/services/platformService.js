@@ -1196,6 +1196,82 @@ export const platformService = {
     return { targetUid, updates };
   },
 
+  async adminUpdateUserBalances({
+    targetUid,
+    availableBalance,
+    totalDeposited,
+    totalAccountBalance = null,
+    note = '',
+  }) {
+    const { uid: adminId } = await assertAdminProfile();
+    if (!targetUid) throw new Error('Target user ID is required.');
+
+    const nextAvailable = Number(availableBalance);
+    const nextTotalDeposited = Number(totalDeposited);
+    const hasCustomTotal =
+      totalAccountBalance !== null &&
+      totalAccountBalance !== '' &&
+      totalAccountBalance !== undefined;
+    const nextTotalBalance = hasCustomTotal ? Number(totalAccountBalance) : null;
+
+    if (!Number.isFinite(nextAvailable) || nextAvailable < 0 || nextAvailable > 100000000) {
+      throw new Error('Available balance must be between $0 and $100,000,000.');
+    }
+    if (!Number.isFinite(nextTotalDeposited) || nextTotalDeposited < 0 || nextTotalDeposited > 100000000) {
+      throw new Error('Total approved deposits must be between $0 and $100,000,000.');
+    }
+    if (
+      hasCustomTotal &&
+      (!Number.isFinite(nextTotalBalance) || nextTotalBalance < 0 || nextTotalBalance > 100000000)
+    ) {
+      throw new Error('Total account balance must be between $0 and $100,000,000.');
+    }
+
+    const roundedAvailable = Number(nextAvailable.toFixed(2));
+    const roundedTotalDeposited = Number(nextTotalDeposited.toFixed(2));
+    const roundedTotalBalance = hasCustomTotal ? Number(nextTotalBalance.toFixed(2)) : null;
+    const userRef = doc(db, 'users', targetUid);
+    const auditRef = doc(collection(db, 'auditLogs'));
+    const now = new Date().toISOString();
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) throw new Error('User profile not found.');
+      const prev = snap.data();
+
+      tx.update(userRef, {
+        availableBalance: roundedAvailable,
+        totalDeposited: roundedTotalDeposited,
+        totalAccountBalance: roundedTotalBalance,
+      });
+
+      tx.set(auditRef, {
+        logId: auditRef.id,
+        administratorId: adminId,
+        action: 'admin_balance_edited',
+        affectedUserId: targetUid,
+        affectedRecordId: targetUid,
+        metadata: {
+          previousAvailableBalance: Number(prev.availableBalance || 0),
+          newAvailableBalance: roundedAvailable,
+          previousTotalDeposited: Number(prev.totalDeposited || 0),
+          newTotalDeposited: roundedTotalDeposited,
+          previousTotalAccountBalance: prev.totalAccountBalance ?? null,
+          newTotalAccountBalance: roundedTotalBalance,
+          note: String(note || '').trim().slice(0, 300),
+        },
+        timestamp: now,
+      });
+    });
+
+    return {
+      targetUid,
+      availableBalance: roundedAvailable,
+      totalDeposited: roundedTotalDeposited,
+      totalAccountBalance: roundedTotalBalance,
+    };
+  },
+
   async adminSaveProduct({ productId, payload }) {
     const { uid: adminId } = await assertAdminProfile();
     if (!payload?.name?.trim()) throw new Error('Product name is required.');
@@ -1237,6 +1313,21 @@ export const platformService = {
       timestamp: now,
     });
     return data;
+  },
+
+  async adminDeleteCryptoAsset(assetId) {
+    const { uid: adminId } = await assertAdminProfile();
+    if (!assetId) throw new Error('Asset ID is required.');
+    await deleteDoc(doc(db, 'cryptoSettings', assetId));
+    const auditRef = doc(collection(db, 'auditLogs'));
+    await setDoc(auditRef, {
+      logId: auditRef.id,
+      administratorId: adminId,
+      action: 'crypto_config_deleted',
+      affectedRecordId: assetId,
+      timestamp: new Date().toISOString(),
+    });
+    return { deleted: true, assetId };
   },
 
   async adminUpdateInvestment({ investmentId, status, performanceDelta = 0, note = '', settlePnl = null }) {
@@ -1357,6 +1448,21 @@ export const platformService = {
       timestamp: now,
     });
     return data;
+  },
+
+  async adminDeleteCryptoAsset(assetId) {
+    const { uid: adminId } = await assertAdminProfile();
+    if (!assetId) throw new Error('Asset ID is required.');
+    await deleteDoc(doc(db, 'cryptoSettings', assetId));
+    const auditRef = doc(collection(db, 'auditLogs'));
+    await setDoc(auditRef, {
+      logId: auditRef.id,
+      administratorId: adminId,
+      action: 'crypto_config_deleted',
+      affectedRecordId: assetId,
+      timestamp: new Date().toISOString(),
+    });
+    return { deleted: true, assetId };
   },
 
   async adminUpdatePlatformConfig(updates) {

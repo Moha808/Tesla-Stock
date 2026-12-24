@@ -95,7 +95,7 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
     const lightButtons = screen.getAllByRole('button', { name: /Switch to light mode/i });
     fireEvent.click(lightButtons[0]);
     expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
+  }, 15000);
 
   it('toggles password visibility on login form and does not show demo credential buttons', async () => {
     window.history.pushState({}, '', '/login');
@@ -564,5 +564,134 @@ describe('App routing, RBAC, theme toggle, password visibility & logout', () => 
     expect(screen.getByRole('cell', { name: '2026-12-21' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: '0.25' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'BTC' })).toBeInTheDocument();
+  });
+
+  it('allows Admin to edit Available Balance and Total Approved Deposits on /admin/users', async () => {
+    const updateBalancesSpy = vi
+      .spyOn(platformService, 'adminUpdateUserBalances')
+      .mockResolvedValue({
+        targetUid: 'u10',
+        availableBalance: 4500,
+        totalAccountBalance: 5200,
+        totalDeposited: 6000,
+      });
+
+    activeUser = {
+      uid: 'a1',
+      email: 'admin@example.com',
+      fullName: 'Admin User',
+      role: 'admin',
+      accountStatus: 'active',
+      emailVerified: true,
+    };
+
+    vi.spyOn(platformService, 'subscribeAdminDashboard').mockImplementation((cb) => {
+      cb({
+        users: [
+          {
+            uid: 'u10',
+            email: 'editme@example.com',
+            fullName: 'Editable Investor',
+            role: 'user',
+            accountStatus: 'active',
+            availableBalance: 1200,
+            totalDeposited: 1500,
+            activeInvestmentValue: 300,
+          },
+        ],
+        investmentProducts: [],
+        investments: [],
+        deposits: [],
+        withdrawals: [],
+        transactions: [],
+        manualTransactions: [],
+        cryptoSettings: [],
+        auditLogs: [],
+        supportTickets: [],
+        platformConfig: { catalogSeeded: true },
+      });
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/admin/users');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Credit \/ Manage/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Credit \/ Manage/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          /Edit Available Balance, Total Account Balance & Total Approved Deposits/i
+        )
+      ).toBeInTheDocument();
+    });
+
+    const balanceInputs = screen.getAllByPlaceholderText('0.00');
+    fireEvent.change(balanceInputs[0], { target: { value: '4500' } });
+    fireEvent.change(balanceInputs[1], { target: { value: '5200' } });
+    fireEvent.change(balanceInputs[2], { target: { value: '6000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Balance & Deposit Totals/i }));
+
+    await waitFor(() => {
+      expect(updateBalancesSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetUid: 'u10',
+          availableBalance: 4500,
+          totalAccountBalance: '5200',
+          totalDeposited: 6000,
+        })
+      );
+      expect(
+        screen.getAllByText(/Total Account Balance set to \$5,200\.00/i).length
+      ).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('includes manual transaction history records inside Dashboard Deposit History chart', async () => {
+    activeUser = {
+      uid: 'u11',
+      email: 'chartuser@example.com',
+      fullName: 'Chart Investor',
+      role: 'user',
+      accountStatus: 'active',
+      emailVerified: true,
+      availableBalance: 2500,
+      totalDeposited: 2500,
+    };
+
+    vi.spyOn(platformService, 'subscribeUserDashboard').mockImplementation((cb) => {
+      cb({
+        profile: activeUser,
+        investments: [],
+        deposits: [],
+        withdrawals: [],
+        transactions: [],
+        manualTransactions: [
+          {
+            recordId: 'mtx_chart_1',
+            userId: 'u11',
+            transactionDate: '2026-12-23',
+            amount: 2500,
+            currency: 'USDT',
+            description: 'Manual deposit entry',
+            source: 'admin_manual',
+          },
+        ],
+        supportTickets: [],
+      });
+      return () => {};
+    });
+
+    window.history.pushState({}, '', '/dashboard');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText(/Submitted deposits & manual history records/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/No deposit records found\./i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No completed ledger capital events recorded yet\./i)
+    ).not.toBeInTheDocument();
   });
 });

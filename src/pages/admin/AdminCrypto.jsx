@@ -3,7 +3,7 @@ import { Plus, AlertCircle } from 'lucide-react';
 import { platformService } from '../../services/platformService';
 import StatusBadge from '../../components/common/StatusBadge';
 import Modal from '../../components/common/Modal';
-import CryptoQrCard from '../../components/common/CryptoQrCard';
+import CryptoQrCard, { isConfiguredWalletAddress } from '../../components/common/CryptoQrCard';
 
 const EMPTY_ASSET = {
   symbol: '',
@@ -24,7 +24,9 @@ export default function AdminCrypto() {
   useEffect(() => {
     const unsub = platformService.subscribeAdminDashboard((res) => {
       const supported = (res.cryptoSettings || []).filter(
-        (a) => String(a.symbol || '').toUpperCase() !== 'ETH'
+        (a) =>
+          String(a.symbol || '').toUpperCase() !== 'ETH' &&
+          isConfiguredWalletAddress(a.walletAddress)
       );
       setAssets(supported);
     });
@@ -60,6 +62,15 @@ export default function AdminCrypto() {
     }
   }
 
+  async function handleDelete(a) {
+    setError('');
+    try {
+      await platformService.adminDeleteCryptoAsset(a.assetId);
+    } catch (err) {
+      setError(err.message || 'Failed to delete crypto asset.');
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
@@ -70,23 +81,6 @@ export default function AdminCrypto() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {assets.length === 0 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await platformService.adminPublishStarterCatalog({ products: false, crypto: true });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[#E82127] text-white text-xs font-semibold hover:bg-[#c81b20] cursor-pointer"
-            >
-              Load BTC &amp; USDT Templates
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setModal({ open: true, assetId: null, form: EMPTY_ASSET })}
@@ -114,11 +108,11 @@ export default function AdminCrypto() {
             <p className="text-xs font-medium text-neutral-600">
               {a.name} • {a.network}
             </p>
-            <p className="font-mono text-xs bg-neutral-50 p-2.5 rounded-lg border border-neutral-200 break-all">
-              {a.walletAddress}
-            </p>
-            <CryptoQrCard asset={a} compact />
-            <p className="text-xs text-neutral-500 leading-relaxed">{a.instructions}</p>
+            {isConfiguredWalletAddress(a.walletAddress) ? (
+              <CryptoQrCard asset={a} compact />
+            ) : (
+              <p className="text-xs text-neutral-500 leading-relaxed">{a.instructions}</p>
+            )}
             <div className="flex items-center gap-3 pt-2 text-xs">
               <button
                 type="button"
@@ -133,6 +127,13 @@ export default function AdminCrypto() {
                 className="font-semibold text-neutral-600 hover:underline cursor-pointer"
               >
                 {a.enabled ? 'Disable' : 'Enable'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(a)}
+                className="font-semibold text-red-600 hover:underline cursor-pointer"
+              >
+                Delete
               </button>
             </div>
           </div>
